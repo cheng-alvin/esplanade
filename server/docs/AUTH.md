@@ -57,7 +57,7 @@ targets the base):
 | # | Branch | Contents |
 |---|--------|----------|
 | 1 | `repository-write-ops` | **Closed** — the repository abstraction was removed; the batch update/delete operations are implemented as direct driver calls in the data layer (§7.1). |
-| 2 | `foundation` | Config additions (§6); auth-wide sentinel errors (`server/auth/errors.go`); `server/auth/token`; `server/auth/jwt`; `server/auth/providers/email`; `server/ratelimit`. |
+| 2 | `foundation` | Config additions (§6); `server/auth/errors`; `server/auth/token`; `server/auth/jwt`; `server/auth/providers/email`; `server/ratelimit`. |
 | 3 | `google-verifier` | `server/auth/providers/google`. |
 | 4 | `device-package` | `server/devices`; `main.go` ensures the devices indexes. |
 | 5 | `data-layer` | `server/auth/repository` (User, Session, PasswordResetToken: documents, indexes, typed queries); `main.go` ensures the three auth collections' indexes. |
@@ -280,27 +280,29 @@ Audit semantics are preserved: audited filters exclude soft-deleted
 documents, audited updates bump `updated_at`, and driver errors are routed
 through `esmongo.TranslateError`.
 
-### 7.2 Sentinel errors (branch 2)
-
-Sentinel errors are declared by the package that owns the behaviour or contract
-they represent — there is no central errors package, and names do not repeat the
-package they live in. Branch 2 declares:
+### 7.2 `server/auth/errors` (branch 2)
 
 ```go
-// server/auth/errors.go — package auth
-var ErrInvalidCredentials = errors.New("auth: invalid credentials")
-
-// server/auth/providers/email/email.go — package email
-var ErrInvalidEmail = errors.New("auth: invalid email address")
-var ErrWeakPassword = errors.New("auth: password does not meet requirements")
+var (
+	ErrUserExists              = errors.New("auth: user already exists")
+	ErrUserNotFound            = errors.New("auth: user not found")
+	ErrInvalidEmail            = errors.New("auth: invalid email address")
+	ErrWeakPassword            = errors.New("auth: password does not meet requirements")
+	ErrInvalidCredentials      = errors.New("auth: invalid credentials")
+	ErrEmailNotVerified        = errors.New("auth: email not verified")
+	ErrEmailAlreadyVerified    = errors.New("auth: email already verified")
+	ErrTokenInvalid            = errors.New("auth: token invalid")
+	ErrTokenExpired            = errors.New("auth: token expired")
+	ErrRateLimited             = errors.New("auth: rate limit exceeded")
+	ErrLinkRequired            = errors.New("auth: account exists; link required")
+	ErrGoogleAlreadyLinked     = errors.New("auth: google account already linked")
+	ErrInvalidGoogleToken      = errors.New("auth: invalid google token")
+	ErrProviderNotFound        = errors.New("auth: provider not linked")
+	ErrLastAuthMethod          = errors.New("auth: cannot remove the only sign-in method")
+	ErrUnsupportedProvider     = errors.New("auth: unsupported provider")
+	ErrInvalidDeviceIdentifier = errors.New("auth: invalid device identifier")
+)
 ```
-
-`ErrInvalidCredentials` is deliberately non-specific: an unknown account, a
-wrong password, and any access-token failure (expired, malformed, tampered,
-wrong algorithm) all report it, so the nature of the failure is not disclosed.
-Later branches declare their remaining sentinels in the package that raises them
-(e.g. `devices.ErrInvalidDeviceIdentifier` in §7.9); §7.14 lists the handler
-mapping.
 
 ### 7.3 `server/auth/token` (branch 2)
 
