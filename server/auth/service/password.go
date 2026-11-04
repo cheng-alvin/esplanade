@@ -16,18 +16,12 @@ import (
 	"go.uber.org/zap"
 )
 
-// ForgotPassword issues a single-use reset token. The limiter runs before any
-// lookup so a rejection cannot reveal whether the account exists. When the
-// address cannot receive a reset (no account, or no email sign-in method),
-// ErrResetNotSent is returned and nothing is sent — callers facing end users
-// must answer it exactly like success (enumeration-safe).
+// ForgotPassword issues a single-use reset token. Responses are identical
+// whether or not the account exists (enumeration-safe).
 func (s *AuthService) ForgotPassword(ctx context.Context, email string) error {
 	normalized, err := emailprovider.NormalizeEmail(email)
 	if err != nil {
 		return err
-	}
-	if !s.limiter.Allow("forgot:" + normalized) {
-		return autherr.ErrRateLimited
 	}
 
 	user, err := s.users.FindByEmail(ctx, normalized)

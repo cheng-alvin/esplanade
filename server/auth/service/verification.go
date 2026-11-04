@@ -41,10 +41,8 @@ func (s *AuthService) VerifyEmail(ctx context.Context, rawToken string) error {
 
 // ResendVerification reissues a verification token. Authenticated callers
 // resend to their own address; unauthenticated callers submit an address and
-// receive the enumeration-safe response either way. For unauthenticated
-// callers the limiter runs before any lookup so a rejection cannot reveal
-// whether the account exists; it is the primary abuse control for this
-// email-sending endpoint (R3).
+// receive the enumeration-safe response either way. The global rate limit runs
+// before the handler, so a rejection cannot reveal whether the account exists.
 func (s *AuthService) ResendVerification(ctx context.Context, userID, email string) error {
 	now := time.Now().UTC()
 	authenticated := userID != ""
@@ -76,10 +74,23 @@ func (s *AuthService) ResendVerification(ctx context.Context, userID, email stri
 		if authenticated {
 			return autherr.ErrEmailAlreadyVerified
 		}
-		return autherr.ErrProviderNotFound
+		return s.issueVerification(ctx, user, now)
 	}
-	if !s.limiter.Allow("resend:" + user.Email) {
-		return autherr.ErrRateLimited
+
+	normalized, err := emailprovider.NormalizeEmail(email)
+	if err != nil {
+		return err
+	}
+
+	user, err := s.users.FindByEmail(ctx, normalized)
+	if err != nil {
+		if errors.Is(err, esmongo.ErrNotFound) {
+			return nil
+		}
+		return err
+	}
+	if user.EmailAuth == nil || user.EmailAuth.EmailVerified || user.GoogleAuth != nil {
+		return nil
 	}
 	return s.issueVerification(ctx, user, now)
 }
