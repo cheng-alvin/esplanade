@@ -32,8 +32,6 @@ func writeError(w http.ResponseWriter, err error) {
 		respond.ErrorCode(w, http.StatusBadRequest, "email_already_verified", "email is already verified")
 	case errors.Is(err, service.ErrTokenInvalid):
 		respond.ErrorCode(w, http.StatusUnauthorized, "invalid_token", "invalid token")
-	case errors.Is(err, service.ErrRateLimited):
-		respond.ErrorCode(w, http.StatusTooManyRequests, "rate_limited", "too many requests; try again later")
 	case errors.Is(err, service.ErrLinkRequired):
 		respond.ErrorCode(w, http.StatusConflict, "link_required", "an account with that email already exists; sign in and link Google")
 	case errors.Is(err, service.ErrGoogleAlreadyLinked):
