@@ -36,12 +36,13 @@ manually).
 | R3 | Rate limiter applies to `resend-verification` and `password/forgot` only (in-memory; single-instance assumption; login limiting deferred). |
 | R4 | `sessions` has **no IP field** (the original §3 `ip` mention is dropped). |
 | R5 | `POST /auth/logout` accepts an optional `refresh_token` body field for exact-session deletion; without it, deletes the sessions for the `(user_id, device_id)` from the access token. Always 204 (idempotent). |
-| R6 | `email_verified` exists **only** on `email_auth`. App-level email verification is an email/password-only concept; Google sign-in does **not** gate on Google's `email_verified` claim. `RequireVerifiedEmail` passes when `google_auth` is set **or** `email_auth.email_verified` is `true`. |
+| R6 | Verification state lives **only** on the `password` auth-method entry (`verified`). App-level email verification is an email/password-only concept; Google sign-in does **not** gate on Google's `email_verified` claim. `RequireVerifiedEmail` passes when the user has a `google` entry **or** the `password` entry's `verified` is `true`. |
 | R7 | Additional indexes: `sessions.refresh_token_hash`, `sessions.previous_token_hash` (sparse), `password_reset_tokens.token_hash`, `password_reset_tokens.user_id`, unique `devices(user_id, identifier)`. |
 | R8 | `POST /auth/register` returns **409** for an existing email (registration is not enumeration-safe; only login / forgot / resend are). |
 | R9 | Constants: verification-token TTL 24h; reset-token TTL 1h; resend cap 3/h; `verification_token.attempts_left` is set to 5 and is **never decremented** this sprint (no code-entry endpoint; the field is reserved for a future one). |
 | R11 | `users` is **audited** (the data layer manages `created_at`/`updated_at` and excludes soft-deleted documents directly; soft delete is unused — `status` is the lifecycle field; `User` carries its audit fields directly). `sessions` and `password_reset_tokens` are **lightweight** (no audit fields; hard delete for logout). |
-| R12 | Login performs a dummy password verification when the account is missing or has no email auth, equalizing response timing. |
+| R12 | Login performs a dummy password verification when the account is missing or has no `password` method, equalizing response timing. |
+| R13 | Authentication methods are stored as the `users.auth_methods` array of tagged entries (per `Authentication Methods Design.md`): a `method` discriminator selects the payload type through a BSON codec, invariants are enforced by each write's filter, and `auth_methods.key` carries a unique partial index. |
 
 **PurgeAt / ExpiresAt semantics (normative):** `ExpiresAt` and `RevokedAt`/`UsedAt` are
 business-validity fields, checked explicitly on every use. `PurgeAt` is deletion-only
@@ -61,7 +62,7 @@ targets the base):
 | 2 | `foundation` | Config additions (§6); `server/auth/errors`; `server/auth/token`; `server/auth/jwt`; `server/auth/providers/email`; `server/ratelimit`. |
 | 3 | `google-verifier` | `server/auth/providers/google`. |
 | 4 | `device-package` | `server/devices`; `main.go` ensures the devices indexes. |
-| 5 | `data-layer` | `server/auth/repository` (User, Session, PasswordResetToken: documents, indexes, typed queries); `main.go` ensures the three auth collections' indexes. |
+| 5 | `data-layer` | `server/auth/repository` (User, Session, PasswordResetToken: documents, the `auth_methods` codec, indexes, typed queries); `main.go` ensures the three auth collections' indexes. Deviates from D4: includes codec tests (design §12). |
 | 6 | `email-sender` | `server/email` (Sender interface, SMTP implementation, dev log sender). |
 | 7 | `service-core` | `server/auth/service`: service struct + Deps, register/login/refresh/logout/logout-all/me, session machinery. |
 | 8 | `http-layer` | `server/handler/auth` (core endpoints, DTOs, error mapping); `server/auth/middleware`; `respond.ErrorCode`; ctx key additions; `router` wiring for core routes; `main.go` assembly. |
@@ -78,17 +79,25 @@ Mongo ID type is `bson.ObjectID` (mongo-driver v2 naming; the original plan's
 ### `users` — audited fields
 
 ```go
-type AuthProvider string
+type AuthMethodKind string
 
 const (
-	AuthProviderEmail  AuthProvider = "email"
-	AuthProviderGoogle AuthProvider = "google"
+	AuthMethodPassword AuthMethodKind = "password"
+	AuthMethodGoogle   AuthMethodKind = "google"
 )
 
 type AuthMethodCommon struct {
-	Provider  AuthProvider `bson:"provider"`
-	CreatedAt time.Time    `bson:"created_at"`
-	UpdatedAt time.Time    `bson:"updated_at"`
+	ID         bson.ObjectID  `bson:"id"`
+	Method     AuthMethodKind `bson:"method"`
+	Key        string         `bson:"key,omitempty"` // globally unique lookup (e.g. "google:<subject>"); password entries have none
+	Verified   bool           `bson:"verified"`
+	CreatedAt  time.Time      `bson:"created_at"`
+	LastUsedAt *time.Time     `bson:"last_used_at,omitempty"`
+}
+
+type AuthMethod interface {
+	Kind() AuthMethodKind
+	Common() *AuthMethodCommon
 }
 
 type EmailVerificationToken struct {
@@ -98,18 +107,22 @@ type EmailVerificationToken struct {
 	AttemptsLeft int       `bson:"attempts_left"`
 }
 
-type EmailAuthMethod struct {
+type PasswordMethod struct {
 	AuthMethodCommon  `bson:",inline"`
-	PasswordHash      string                  `bson:"password_hash"`
-	EmailVerified     bool                    `bson:"email_verified"`
-	VerificationToken *EmailVerificationToken `bson:"verification_token,omitempty"`
+	Hash              string                  `bson:"hash" json:"-"`
+	VerificationToken *EmailVerificationToken `bson:"verification_token,omitempty" json:"-"`
 }
 
-type GoogleAuthMethod struct {
+type GoogleMethod struct {
 	AuthMethodCommon `bson:",inline"`
 	Subject          string  `bson:"subject"`
 	Email            string  `bson:"email"`
 	Picture          *string `bson:"picture,omitempty"`
+}
+
+// AuthMethodEntry wraps one AuthMethod for BSON; see §7.10.
+type AuthMethodEntry struct {
+	AuthMethod AuthMethod `bson:"-"`
 }
 
 type User struct {
@@ -125,9 +138,10 @@ type User struct {
 	CreatedAt time.Time `bson:"created_at"`
 	UpdatedAt time.Time `bson:"updated_at"`
 
-	// At most one is required at any time; a linked account may carry both.
-	EmailAuth  *EmailAuthMethod  `bson:"email_auth,omitempty"`
-	GoogleAuth *GoogleAuthMethod `bson:"google_auth,omitempty"`
+	// Sign-in methods; at least one is required at any time. The method
+	// discriminator selects the payload type through the codec's registry;
+	// unrecognised kinds round-trip as UnknownMethod (design doc §6).
+	AuthMethods []AuthMethodEntry `bson:"auth_methods,omitempty"`
 }
 
 // User carries its audit fields directly (no shared base type).
@@ -143,8 +157,11 @@ const (
 )
 ```
 
-Indexes: unique `email`; unique sparse `google_auth.subject`; sparse
-`email_auth.verification_token.token_hash`.
+Indexes: unique `email`; unique partial `auth_methods.key` (only entries that
+have a key); sparse `auth_methods.verification_token.token_hash`.
+
+The array shape, codec, write guards and index rationale are specified in
+`Authentication Methods Design.md`; §7.10 is the repository surface over it.
 
 Note: `device_ids` / `device_count` are owned by future device-management; the auth
 component never writes them.
@@ -519,6 +536,11 @@ types, registered in `main.go`'s startup index loop). All filters are built inte
 from typed parameters — no raw client input ever reaches a Mongo filter. All methods
 return `esmongo` sentinels (`TranslateError` is applied at each driver call).
 
+`User.AuthMethods` is `[]AuthMethodEntry`. The wrapper's BSON codec (a `method`
+discriminator registry, `UnknownMethod` byte-for-byte round-trip) and the per-entry
+helpers (`FirstAuthMethod`/`AllAuthMethods`, `GoogleAuthMethodKey`) live in
+`auth_method.go` per the design doc.
+
 ```go
 type UserRepository struct{ /* *mongo.Collection; audited fields managed directly */ }
 func NewUserRepository(collection *mongo.Collection) *UserRepository
@@ -526,14 +548,15 @@ func NewUserRepository(collection *mongo.Collection) *UserRepository
 func (r *UserRepository) Insert(ctx, u *User) error
 func (r *UserRepository) FindByID(ctx context.Context, id string) (*User, error)          // hex string
 func (r *UserRepository) FindByEmail(ctx context.Context, email string) (*User, error)    // normalized input
+func (r *UserRepository) FindByAuthMethodKey(ctx context.Context, key string) (*User, error) // e.g. GoogleAuthMethodKey(subject)
 func (r *UserRepository) FindByGoogleSubject(ctx context.Context, subject string) (*User, error)
 func (r *UserRepository) FindByVerificationTokenHash(ctx context.Context, hash string) (*User, error)
-func (r *UserRepository) SetVerificationToken(ctx context.Context, id string, tok *EmailVerificationToken) error // also bumps email_auth.updated_at
-func (r *UserRepository) MarkEmailVerified(ctx context.Context, id string) error          // $set email_verified=true, $unset verification_token
-func (r *UserRepository) SetPasswordHash(ctx context.Context, id string, passwordHash string) error
-func (r *UserRepository) SetGoogleAuth(ctx context.Context, id string, method *GoogleAuthMethod) error
-func (r *UserRepository) UnsetEmailAuth(ctx context.Context, id string) error
-func (r *UserRepository) UnsetGoogleAuth(ctx context.Context, id string) error
+func (r *UserRepository) LinkAuthMethod(ctx context.Context, id string, method AuthMethod) error // $push; the filter rejects a duplicate key and, for singleton kinds, a second entry of the kind ⇒ ErrConflict
+func (r *UserRepository) UnlinkAuthMethod(ctx context.Context, id, methodID string) error        // $pull; refuses the last entry (ErrConflict) or an absent id (ErrNotFound)
+func (r *UserRepository) TouchAuthMethod(ctx context.Context, id, methodID string) error         // sets last_used_at on the entry
+func (r *UserRepository) SetVerificationToken(ctx context.Context, id string, tok *EmailVerificationToken) error // stored on the password entry; bumps users.updated_at
+func (r *UserRepository) MarkEmailVerified(ctx context.Context, id string) error          // sets verified=true on the password entry, unsets its verification_token
+func (r *UserRepository) SetPasswordHash(ctx context.Context, id string, passwordHash string) error // zero match ⇒ ErrNotFound (no password method)
 
 type SessionRepository struct{ /* *mongo.Collection; no audit fields */ }
 func NewSessionRepository(collection *mongo.Collection) *SessionRepository
@@ -682,8 +705,8 @@ func DeviceIDFrom(ctx context.Context) (string, bool)
 - `OptionalAuth`: absent header ⇒ continue unauthenticated; present but invalid ⇒ 401
   (fail closed).
 - `RequireVerifiedEmail`: reads `UserID` from the context (must be stacked on
-  `RequireAuth`), loads the user, passes when `GoogleAuth != nil` or
-  `EmailAuth.EmailVerified` (R6); otherwise 403 `email_not_verified`. On
+  `RequireAuth`), loads the user, passes when the user has a `google` entry or
+  the `password` entry's `verified` is `true` (R6); otherwise 403 `email_not_verified`. On
   `esmongo.ErrNotFound` ⇒ 401 `invalid_credentials`; other errors ⇒ 500 `internal_error`.
   Ships without a consumer this sprint (future pairing/transfer endpoints).
 
@@ -810,9 +833,9 @@ requests resolves an existing device (`FindDevice`); device registration
    `devices.ValidateIdentifier` (⇒ `ErrInvalidDeviceIdentifier`).
 2. `FindByEmail` — found ⇒ `ErrUserExists`.
 3. Hash the password; generate the verification token (`newVerificationToken`).
-4. Build the `User`: `Status` active; `DisplayName` = email local part; `EmailAuth`
-   populated with `EmailVerified: false` and the pending token; `AuthMethodCommon`
-   timestamps now.
+4. Build the `User`: `Status` active; `DisplayName` = email local part; one `password`
+   entry with `Verified: false`, the password hash, and the pending token; `ID`
+   and `created_at` are assigned by `Insert` (`prepareAuthMethod`).
 5. `Insert` — `esmongo.ErrConflict` ⇒ `ErrUserExists` (race).
 6. Dispatch the verification email asynchronously (failure never fails registration).
 7. `newSession` ⇒ `*TokenPair`.
@@ -820,7 +843,7 @@ requests resolves an existing device (`FindDevice`); device registration
 ### Login (branch 7)
 
 1. `NormalizeEmail`; `FindByEmail`.
-2. Not found, no `EmailAuth`, or failed `VerifyPassword` ⇒ dummy `VerifyPassword` call
+2. Not found, no `password` entry, or failed `VerifyPassword` ⇒ dummy `VerifyPassword` call
    (R12) then `ErrInvalidCredentials`.
 3. `Status != active` ⇒ `ErrInvalidCredentials`.
 4. `newSession` ⇒ `*TokenPair`. **Unverified users log in successfully** (R6/§7).
@@ -859,33 +882,33 @@ consulted for validity.
 
 ### Me (branch 7)
 
-- Load user ⇒ `Profile`; `EmailVerified` = `GoogleAuth != nil || (EmailAuth != nil && EmailAuth.EmailVerified)`.
+- Load user ⇒ `Profile`; `EmailVerified` = the user has a `google` entry or the `password` entry's `verified` is `true` (R6).
 
 ### Verify email (branch 9)
 
 1. Hash the incoming token; `FindByVerificationTokenHash` — miss ⇒ `auth.ErrInvalidCredentials`.
 2. Token `ExpiresAt.After(now)` must hold (explicit) ⇒ else `auth.ErrInvalidCredentials`.
-3. `MarkEmailVerified` (single atomic update: `email_verified=true`, unset
-   `verification_token`). A consumed token no longer resolves — a second click is
-   indistinguishable from garbage (accepted tradeoff).
+3. `MarkEmailVerified` (single atomic update: `verified=true` on the `password`
+   entry, unset its `verification_token`). A consumed token no longer resolves — a
+   second click is indistinguishable from garbage (accepted tradeoff).
 4. 200 `{"status":"verified"}`.
 
 ### Resend verification (branch 9)
 
-- **Authenticated**: load user; `EmailAuth == nil` or already verified (including
-  Google-linked per R6) ⇒ `ErrEmailAlreadyVerified`. Rate-limit key
+- **Authenticated**: load user; no `password` entry or it is already verified
+  (including Google-linked per R6) ⇒ `ErrEmailAlreadyVerified`. Rate-limit key
   `"resend:"+user.Email` ⇒ `ErrRateLimited`. Issue a new token via
   `SetVerificationToken` (replaces the token wholesale) + async email.
 - **Unauthenticated**: normalize the submitted email; apply the limiter first
   (uniformly ⇒ no existence leak); then, when the account exists with an unverified
-  `EmailAuth`, issue + send; always return 200 with the generic message.
+  `password` entry, issue + send; always return 200 with the generic message.
 - `attempts_left` remains at its default 5 (R9).
 
 ### Forgot password (branch 10)
 
 1. Normalize email (⇒ 400 `invalid_email` for malformed input).
 2. Limiter key `"forgot:"+email` ⇒ `ErrRateLimited`.
-3. Lookup; missing user or no `EmailAuth` ⇒ return 200 generic (no account probing).
+3. Lookup; missing user or no `password` entry ⇒ return 200 generic (no account probing).
 4. Invalidate all outstanding unused tokens (`InvalidateAllForUser`), insert the new
    reset token (1h TTL, `PurgeAt = ExpiresAt + PurgeRetention`), async email. 200
    generic.
@@ -895,7 +918,7 @@ consulted for validity.
 1. `ValidatePassword(new)` ⇒ `ErrWeakPassword`.
 2. Hash; `FindByTokenHash` ⇒ miss ⇒ `auth.ErrInvalidCredentials`.
 3. `UsedAt != nil` or expired (explicit) ⇒ `auth.ErrInvalidCredentials`.
-4. Load user; missing or `EmailAuth == nil` ⇒ `auth.ErrInvalidCredentials`.
+4. Load user; missing or no `password` entry ⇒ `auth.ErrInvalidCredentials`.
 5. `MarkUsed` CAS — false ⇒ `auth.ErrInvalidCredentials` (double-submit safe).
 6. `SetPasswordHash`; `RevokeAllForUser(userID, "password_reset", now+PurgeRetention)`
    (R2).
@@ -903,19 +926,22 @@ consulted for validity.
 
 ### Identities (branch 11)
 
-- Read straight off the loaded user: `email` (when `EmailAuth != nil`) then `google`
-  (when `GoogleAuth != nil`), each `{provider, created_at}`. 200
+- Read from the loaded user's `auth_methods` array in order: a `password` entry yields
+  `provider: "email"`, a `google` entry yields `provider: "google"`; each carries its
+  `created_at`. 200
   `{"identities":[...]}`.
 
 ### Unlink provider (branch 11)
 
 1. `provider` ∈ {`email`, `google`} ⇒ else `ErrUnsupportedProvider`.
-2. Load user; requested field nil ⇒ `ErrProviderNotFound` (checked before the count —
-   a not-linked provider is a 404 even when the user has a single method).
-3. `count <= 1` populated methods ⇒ `ErrLastAuthMethod`.
-4. `UnsetEmailAuth` / `UnsetGoogleAuth` (atomic `$unset` + `updated_at`). Unsetting
-   `email_auth` also discards any pending verification token implicitly and invalidates
-   outstanding reset tokens (`InvalidateAllForUser`).
+2. Load user; resolve the entry for the provider (the `password` entry for `email`,
+   the `google` entry by kind) ⇒ absent ⇒ `ErrProviderNotFound` (checked before the
+   count — a not-linked provider is a 404 even when the user has a single method).
+3. `len(auth_methods) <= 1` ⇒ `ErrLastAuthMethod`.
+4. `UnlinkAuthMethod(ctx, userID, entryID)` (atomic `$pull`; the repository's own
+   filter refuses removing the last entry). Unlinking `email` also discards any
+   pending verification token implicitly and invalidates outstanding reset tokens
+   (`InvalidateAllForUser`).
 5. 204. No session revocation (sessions authenticate the user, not the provider).
 
 ### Google login (branch 12)
@@ -928,8 +954,9 @@ consulted for validity.
    - `esmongo.ErrNotFound` ⇒ continue.
 4. `FindByEmail(email)` found ⇒ **`ErrLinkRequired`** (409; no session, no auto-linking).
 5. Otherwise create the user: `DisplayName` from the Google `name` claim (fallback:
-   email local part), `AvatarURL` from `picture` when non-empty, `GoogleAuth` populated
-   with subject/normalized email/picture. `Insert` conflict ⇒ re-resolve once (subject
+   email local part), `AvatarURL` from `picture` when non-empty, and a `google`
+   `auth_methods` entry with subject/normalized email/picture
+   (`Key = GoogleAuthMethodKey(subject)`). `Insert` conflict ⇒ re-resolve once (subject
    ⇒ treat as login; email ⇒ `ErrLinkRequired`; else propagate). A new user does not
    create a device; device onboarding is a separate step.
 6. `newSession` resolves an existing device and never creates one.
@@ -940,8 +967,9 @@ consulted for validity.
 2. Load the user. Already linked: same subject ⇒ no-op 200 `{"status":"linked"}`;
    different subject ⇒ `ErrGoogleAlreadyLinked`.
 3. `FindByGoogleSubject` — linked to a different user ⇒ `ErrGoogleAlreadyLinked`.
-4. `SetGoogleAuth` (conflict ⇒ `ErrGoogleAlreadyLinked`). 200 `{"status":"linked"}`.
-   The Google-reported email may differ from the account email (schema keeps it
+4. `LinkAuthMethod` with a `google` entry (duplicate ⇒ `esmongo.ErrConflict` ⇒
+   `ErrGoogleAlreadyLinked`). 200 `{"status":"linked"}`.
+   The Google-reported email may differ from the account email (the entry keeps it
    separately); no `email_verified` gating (R6).
 
 ## 9. Constants

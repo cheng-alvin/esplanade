@@ -5,8 +5,7 @@ model, the HTTP endpoints, the sign-in flows, and how to protect new endpoints
 with the auth middleware. [AUTH.md](./AUTH.md) is the authoritative record of
 the design decisions, data schema, and interface contracts; this guide
 describes the system as built. For the surrounding machinery, see
-[ADDING_ENDPOINTS.md](./ADDING_ENDPOINTS.md) (handlers and routing) and
-[MONGODB.md](./MONGODB.md) (the MongoDB layer).
+[ADDING_ENDPOINTS.md](./ADDING_ENDPOINTS.md) (handlers and routing).
 
 ---
 
@@ -206,8 +205,8 @@ raw token as a manual-entry code. Exchanging the token is:
 
 `GET /api/v1/auth/verify-email?token=...`
 
-- `200 {"status":"verified"}` on success. The update is atomic: it sets
-  `email_verified` and removes the pending token in a single write.
+- `200 {"status":"verified"}` on success. The update is atomic: it marks the
+  password method `verified` and removes the pending token in a single write.
 - `400 invalid_token` ("invalid or expired token") for unknown, expired, or
   already-consumed tokens — a consumed token no longer resolves, so a second
   click is indistinguishable from garbage.
@@ -350,7 +349,7 @@ mux.Handle("POST /api/v1/transfers",
 - `OptionalAuth(verifier)` — continues without a token, but a present and
   invalid token still fails closed with `401`.
 - `RequireVerifiedEmail(users)` — must be stacked on `RequireAuth`. It passes
-  when the user has a Google method or `EmailAuth.EmailVerified`; otherwise
+  when the user has a Google method or a verified password method; otherwise
   `403 email_not_verified`. It currently has no consumers; it exists for
   future pairing and transfer endpoints.
 
@@ -371,12 +370,12 @@ message-only form used elsewhere.
 
 Four collections back the auth features. Indexes are declared on the document
 types (`CollectionName` / `Indexes`) and registered once at startup in
-`main.go`'s index loop — see [MONGODB.md](./MONGODB.md). Full document
-definitions are in [AUTH.md](./AUTH.md), §4.
+`main.go`'s index loop. Full document definitions are in
+[AUTH.md](./AUTH.md), §4.
 
 | Collection              | Mode        | Indexes                                                              | Notes                                                                                  |
 | ----------------------- | ----------- | -------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| `users`                 | audited     | unique `email`; unique sparse `google_auth.subject`; sparse `email_auth.verification_token.token_hash` | carries its audit fields directly (no embedded base type); `status` is the lifecycle field |
+| `users`                 | audited     | unique `email`; unique partial `auth_methods.key`; sparse `auth_methods.verification_token.token_hash` | carries its audit fields directly (no embedded base type); sign-in methods are entries in the embedded `auth_methods` array; `status` is the lifecycle field |
 | `sessions`              | lightweight | `user_id`; `refresh_token_hash`; sparse `previous_token_hash`; TTL `purge_at` | hard-deleted on logout                                                                 |
 | `password_reset_tokens` | lightweight | `token_hash`; `user_id`; TTL `purge_at`                              | single-use                                                                             |
 | `devices`               | audited     | unique `(user_id, identifier)`                                       | registered explicitly during device onboarding; auth only resolves existing devices    |
