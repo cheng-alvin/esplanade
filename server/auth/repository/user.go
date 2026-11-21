@@ -16,46 +16,6 @@ import (
 // UserCollection is the Mongo collection holding user documents.
 const UserCollection = "users"
 
-// AuthProvider identifies an authentication method.
-type AuthProvider string
-
-const (
-	AuthProviderEmail  AuthProvider = "email"
-	AuthProviderGoogle AuthProvider = "google"
-)
-
-// AuthMethodCommon is embedded in every provider-specific auth method.
-type AuthMethodCommon struct {
-	Provider  AuthProvider `bson:"provider"`
-	CreatedAt time.Time    `bson:"created_at"`
-	UpdatedAt time.Time    `bson:"updated_at"`
-}
-
-// EmailVerificationToken is embedded on EmailAuthMethod while a verification
-// is pending; it is replaced or removed rather than retained.
-type EmailVerificationToken struct {
-	TokenHash    string    `bson:"token_hash"`
-	ExpiresAt    time.Time `bson:"expires_at"`
-	CreatedAt    time.Time `bson:"created_at"`
-	AttemptsLeft int       `bson:"attempts_left"`
-}
-
-// EmailAuthMethod is embedded on User for the email + password sign-in method.
-type EmailAuthMethod struct {
-	AuthMethodCommon  `bson:",inline"`
-	PasswordHash      string                  `bson:"password_hash"`
-	EmailVerified     bool                    `bson:"email_verified"`
-	VerificationToken *EmailVerificationToken `bson:"verification_token,omitempty"`
-}
-
-// GoogleAuthMethod is embedded on User for Google sign-in.
-type GoogleAuthMethod struct {
-	AuthMethodCommon `bson:",inline"`
-	Subject          string  `bson:"subject"`
-	Email            string  `bson:"email"`
-	Picture          *string `bson:"picture,omitempty"`
-}
-
 type User struct {
 	ObjectID    bson.ObjectID `bson:"_id"`
 	Email       string        `bson:"email"`
@@ -68,8 +28,7 @@ type User struct {
 	CreatedAt time.Time `bson:"created_at"`
 	UpdatedAt time.Time `bson:"updated_at"`
 
-	EmailAuth  *EmailAuthMethod  `bson:"email_auth,omitempty"`
-	GoogleAuth *GoogleAuthMethod `bson:"google_auth,omitempty"`
+	AuthMethods []AuthMethodEntry `bson:"auth_methods,omitempty"`
 }
 
 // User carries its audit fields directly so the persisted schema matches the
@@ -84,13 +43,20 @@ func (User) CollectionName() string { return UserCollection }
 func (User) Indexes() []mongo.IndexModel {
 	return []mongo.IndexModel{
 		{Keys: bson.D{{Key: "email", Value: 1}}, Options: options.Index().SetUnique(true)},
-		{Keys: bson.D{{Key: "google_auth.subject", Value: 1}}, Options: options.Index().SetUnique(true).SetSparse(true)},
-		{Keys: bson.D{{Key: "email_auth.verification_token.token_hash", Value: 1}}, Options: options.Index().SetSparse(true)},
+		{
+			Keys: bson.D{{Key: "auth_methods.key", Value: 1}},
+			Options: options.Index().SetUnique(true).
+				SetPartialFilterExpression(bson.M{"auth_methods.key": bson.M{"$exists": true}}),
+		},
+		{
+			Keys:    bson.D{{Key: "auth_methods.verification_token.token_hash", Value: 1}},
+			Options: options.Index().SetSparse(true),
+		},
 	}
 }
 
 // UserRepository queries the users collection with typed filters. The
-// duplicate-key error from the unique email / Google-subject indexes surfaces
+// duplicate-key error from the unique email / auth-method key indexes surfaces
 // as esmongo.ErrConflict via TranslateError.
 type UserRepository struct {
 	collection *mongo.Collection
@@ -105,6 +71,11 @@ func (r *UserRepository) Insert(ctx context.Context, user *User) error {
 	now := time.Now().UTC()
 	user.SetCreatedAt(now)
 	user.SetUpdatedAt(now)
+	for _, entry := range user.AuthMethods {
+		if err := prepareAuthMethod(entry.AuthMethod, now); err != nil {
+			return err
+		}
+	}
 	if _, err := r.collection.InsertOne(ctx, user); err != nil {
 		return esmongo.TranslateError(err)
 	}
@@ -123,12 +94,21 @@ func (r *UserRepository) FindByEmail(ctx context.Context, email string) (*User, 
 	return r.findOne(ctx, bson.M{"email": email})
 }
 
-func (r *UserRepository) FindByGoogleSubject(ctx context.Context, subject string) (*User, error) {
-	return r.findOne(ctx, bson.M{"google_auth.subject": subject})
+// FindByAuthMethodKey looks up the user owning a globally unique method key,
+// such as GoogleAuthMethodKey(subject).
+func (r *UserRepository) FindByAuthMethodKey(ctx context.Context, key string) (*User, error) {
+	return r.findOne(ctx, bson.M{"auth_methods.key": key})
 }
 
+// FindByGoogleSubject looks up the user owning a Google subject.
+func (r *UserRepository) FindByGoogleSubject(ctx context.Context, subject string) (*User, error) {
+	return r.FindByAuthMethodKey(ctx, GoogleAuthMethodKey(subject))
+}
+
+// FindByVerificationTokenHash looks up the user with a pending verification
+// token on their password method.
 func (r *UserRepository) FindByVerificationTokenHash(ctx context.Context, hash string) (*User, error) {
-	return r.findOne(ctx, bson.M{"email_auth.verification_token.token_hash": hash})
+	return r.findOne(ctx, bson.M{"auth_methods.verification_token.token_hash": hash})
 }
 
 func (r *UserRepository) findOne(ctx context.Context, filter bson.M) (*User, error) {
@@ -139,30 +119,94 @@ func (r *UserRepository) findOne(ctx context.Context, filter bson.M) (*User, err
 	return &user, nil
 }
 
-// update applies a single-document update, bumps updated_at, and excludes
-// soft-deleted documents.
-func (r *UserRepository) update(ctx context.Context, id string, fields bson.M, unset []string) error {
-	oid, err := objectID(id)
+// LinkAuthMethod pushes a new method onto the user's auth_methods array. The
+// filter rejects a duplicate key or, for singleton kinds, a second entry of the
+// same kind; both surface as esmongo.ErrConflict.
+func (r *UserRepository) LinkAuthMethod(ctx context.Context, userID string, method AuthMethod) error {
+	oid, err := objectID(userID)
 	if err != nil {
 		return err
 	}
 
-	set := make(bson.M, len(fields)+1)
-	for k, v := range fields {
-		set[k] = v
-	}
-	set["updated_at"] = time.Now().UTC()
-
-	update := bson.M{"$set": set}
-	if len(unset) > 0 {
-		names := make(bson.M, len(unset))
-		for _, name := range unset {
-			names[name] = ""
-		}
-		update["$unset"] = names
+	now := time.Now().UTC()
+	if err := prepareAuthMethod(method, now); err != nil {
+		return err
 	}
 
-	res, err := r.collection.UpdateOne(ctx, scoped(bson.M{"_id": oid}), update)
+	filter := bson.M{"_id": oid}
+	guards := make([]bson.M, 0, 2)
+	kind := method.Kind()
+	if singletonAuthMethod(kind) {
+		guards = append(guards, bson.M{
+			"auth_methods": bson.M{"$elemMatch": bson.M{"method": kind}},
+		})
+	}
+	if key := method.Common().Key; key != "" {
+		guards = append(guards, bson.M{
+			"auth_methods": bson.M{"$elemMatch": bson.M{"key": key}},
+		})
+	}
+	if len(guards) > 0 {
+		filter["$nor"] = guards
+	}
+
+	res, err := r.collection.UpdateOne(ctx, scoped(filter), bson.M{
+		"$push": bson.M{"auth_methods": AuthMethodEntry{AuthMethod: method}},
+		"$set":  bson.M{"updated_at": now},
+	})
+	if err != nil {
+		return esmongo.TranslateError(err)
+	}
+	if res.MatchedCount == 0 {
+		return esmongo.ErrConflict
+	}
+	return nil
+}
+
+// UnlinkAuthMethod pulls the entry with the given id. A zero match means the
+// user is missing or the array has only one entry; a match with no modification
+// means the id is not present. The update deliberately does not touch
+// updated_at: any other change would hide the no-such-entry case.
+func (r *UserRepository) UnlinkAuthMethod(ctx context.Context, userID, methodID string) error {
+	uoid, err := objectID(userID)
+	if err != nil {
+		return err
+	}
+	moid, err := objectID(methodID)
+	if err != nil {
+		return err
+	}
+
+	res, err := r.collection.UpdateOne(ctx,
+		scoped(bson.M{"_id": uoid, "auth_methods.1": bson.M{"$exists": true}}),
+		bson.M{"$pull": bson.M{"auth_methods": bson.M{"id": moid}}})
+	if err != nil {
+		return esmongo.TranslateError(err)
+	}
+	if res.MatchedCount == 0 {
+		return esmongo.ErrConflict
+	}
+	if res.ModifiedCount == 0 {
+		return esmongo.ErrNotFound
+	}
+	return nil
+}
+
+// SetPasswordHash replaces the password method's hash. A zero match means the
+// user has no password method.
+func (r *UserRepository) SetPasswordHash(ctx context.Context, userID, passwordHash string) error {
+	oid, err := objectID(userID)
+	if err != nil {
+		return err
+	}
+
+	res, err := r.collection.UpdateOne(ctx,
+		scoped(bson.M{"_id": oid, "auth_methods.method": AuthMethodPassword}),
+		bson.M{"$set": bson.M{
+			"auth_methods.$[m].hash": passwordHash,
+			"updated_at":             time.Now().UTC(),
+		}},
+		options.UpdateOne().SetArrayFilters([]any{bson.M{"m.method": AuthMethodPassword}}))
 	if err != nil {
 		return esmongo.TranslateError(err)
 	}
@@ -172,29 +216,78 @@ func (r *UserRepository) update(ctx context.Context, id string, fields bson.M, u
 	return nil
 }
 
-func (r *UserRepository) SetVerificationToken(ctx context.Context, id string, tok *EmailVerificationToken) error {
-	return r.update(ctx, id, bson.M{
-		"email_auth.verification_token": tok,
-		"email_auth.updated_at":         time.Now().UTC(),
-	}, nil)
+// TouchAuthMethod records a successful sign-in on the entry with the given id.
+func (r *UserRepository) TouchAuthMethod(ctx context.Context, userID, methodID string) error {
+	uoid, err := objectID(userID)
+	if err != nil {
+		return err
+	}
+	moid, err := objectID(methodID)
+	if err != nil {
+		return err
+	}
+
+	now := time.Now().UTC()
+	res, err := r.collection.UpdateOne(ctx,
+		scoped(bson.M{"_id": uoid, "auth_methods.id": moid}),
+		bson.M{"$set": bson.M{
+			"auth_methods.$[m].last_used_at": now,
+			"updated_at":                     now,
+		}},
+		options.UpdateOne().SetArrayFilters([]any{bson.M{"m.id": moid}}))
+	if err != nil {
+		return esmongo.TranslateError(err)
+	}
+	if res.MatchedCount == 0 {
+		return esmongo.ErrNotFound
+	}
+	return nil
 }
 
-func (r *UserRepository) MarkEmailVerified(ctx context.Context, id string) error {
-	return r.update(ctx, id, bson.M{"email_auth.email_verified": true}, []string{"email_auth.verification_token"})
+// SetVerificationToken stores a pending verification token on the password
+// method.
+func (r *UserRepository) SetVerificationToken(ctx context.Context, userID string, tok *EmailVerificationToken) error {
+	oid, err := objectID(userID)
+	if err != nil {
+		return err
+	}
+
+	res, err := r.collection.UpdateOne(ctx,
+		scoped(bson.M{"_id": oid, "auth_methods.method": AuthMethodPassword}),
+		bson.M{"$set": bson.M{
+			"auth_methods.$[m].verification_token": tok,
+			"updated_at":                           time.Now().UTC(),
+		}},
+		options.UpdateOne().SetArrayFilters([]any{bson.M{"m.method": AuthMethodPassword}}))
+	if err != nil {
+		return esmongo.TranslateError(err)
+	}
+	if res.MatchedCount == 0 {
+		return esmongo.ErrNotFound
+	}
+	return nil
 }
 
-func (r *UserRepository) SetPasswordHash(ctx context.Context, id string, passwordHash string) error {
-	return r.update(ctx, id, bson.M{"email_auth.password_hash": passwordHash}, nil)
-}
+// MarkEmailVerified marks the password method verified and clears its pending
+// token.
+func (r *UserRepository) MarkEmailVerified(ctx context.Context, userID string) error {
+	oid, err := objectID(userID)
+	if err != nil {
+		return err
+	}
 
-func (r *UserRepository) SetGoogleAuth(ctx context.Context, id string, method *GoogleAuthMethod) error {
-	return r.update(ctx, id, bson.M{"google_auth": method}, nil)
-}
-
-func (r *UserRepository) UnsetEmailAuth(ctx context.Context, id string) error {
-	return r.update(ctx, id, nil, []string{"email_auth"})
-}
-
-func (r *UserRepository) UnsetGoogleAuth(ctx context.Context, id string) error {
-	return r.update(ctx, id, nil, []string{"google_auth"})
+	res, err := r.collection.UpdateOne(ctx,
+		scoped(bson.M{"_id": oid, "auth_methods.method": AuthMethodPassword}),
+		bson.M{
+			"$set":   bson.M{"auth_methods.$[m].verified": true, "updated_at": time.Now().UTC()},
+			"$unset": bson.M{"auth_methods.$[m].verification_token": ""},
+		},
+		options.UpdateOne().SetArrayFilters([]any{bson.M{"m.method": AuthMethodPassword}}))
+	if err != nil {
+		return esmongo.TranslateError(err)
+	}
+	if res.MatchedCount == 0 {
+		return esmongo.ErrNotFound
+	}
+	return nil
 }
