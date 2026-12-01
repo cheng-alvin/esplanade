@@ -15,7 +15,8 @@ Email/password and Google sign-in, registration, sessions (JWT access token + ro
 opaque refresh token), email verification, password reset, provider linking/unlinking.
 
 **Non-goals:** roles/permissions; Google API scopes (Drive, etc.); device
-trust/pairing/verification (only a minimal `devices` package for `device_id` resolution);
+trust/pairing/verification (only a minimal `devices` package for `device_id` resolution
+and explicit onboarding registration; device-management endpoints are future work);
 Swift/client work (the iOS Keychain note in the original plan describes future client
 behavior); automated tests and build/lint execution (the maintainer compiles and tests
 manually).
@@ -491,15 +492,22 @@ func ValidateIdentifier(raw string) (string, error)
 type Store struct{ /* *mongo.Collection; audited fields managed by the store */ }
 func NewStore(collection *mongo.Collection) *Store
 
-// FindOrRegister returns the stable device ID for (userID, identifier),
-// inserting a new devices document when none exists. On a duplicate-key race
-// (esmongo.ErrConflict) it re-reads and returns the existing ID. Invalid
+// FindDevice returns the stable ID of the user's non-deleted device with the
+// supplied identifier. It never creates a device; an unknown identifier
+// returns esmongo.ErrNotFound. Invalid identifiers return
+// devices.ErrInvalidDeviceIdentifier.
+func (s *Store) FindDevice(ctx context.Context, userID bson.ObjectID, identifier string) (bson.ObjectID, error)
+
+// RegisterDevice creates a device document during device onboarding and returns
+// its ID. A duplicate (userID, identifier) returns esmongo.ErrConflict. Invalid
 // identifiers return devices.ErrInvalidDeviceIdentifier.
-func (s *Store) FindOrRegister(ctx context.Context, userID bson.ObjectID, identifier string) (bson.ObjectID, error)
+func (s *Store) RegisterDevice(ctx context.Context, userID bson.ObjectID, identifier string) (bson.ObjectID, error)
 ```
 
-Does **not** maintain `users.device_ids` / `users.device_count` (future
-device-management owns those).
+Device creation is explicit. Authentication resolves existing devices with
+`FindDevice` and never creates one on a lookup miss; `RegisterDevice` belongs to
+device onboarding, not account registration. Neither method maintains
+`users.device_ids` / `users.device_count` (future device-management owns those).
 
 ### 7.10 `server/auth/repository` (branch 5)
 
@@ -628,10 +636,12 @@ Methods, introduced by branch:
 Shared helpers (branch 7, `service.go` / `sessions.go`):
 
 - `newSession(ctx, user *authrepo.User, deviceIdentifier, userAgent string) (*TokenPair, error)` —
-  validates the device identifier, `Devices.FindOrRegister`, generates the refresh
-  token, inserts the `Session` doc (`IssuedAt`/`LastRefreshedAt` = now,
-  `ExpiresAt` = now + RefreshTokenTTL, `PurgeAt` = ExpiresAt + PurgeRetention),
-  issues the access token (`Issuer.Issue(user.ID.Hex(), user.Email, deviceID.Hex())`).
+  validates the device identifier, resolves an existing device with
+  `Devices.FindDevice` (a lookup miss is surfaced, never filled by creating a
+  device), generates the refresh token, inserts the `Session` doc
+  (`IssuedAt`/`LastRefreshedAt` = now, `ExpiresAt` = now + RefreshTokenTTL,
+  `PurgeAt` = ExpiresAt + PurgeRetention), issues the access token
+  (`Issuer.Issue(user.ID.Hex(), user.Email, deviceID.Hex())`).
 - `newVerificationToken(now) (raw string, tok *EmailVerificationToken, err error)` —
   24h TTL, `AttemptsLeft` 5.
 - `sendVerificationEmail(ctx, to, raw string)` — composes the message
@@ -790,6 +800,10 @@ set; branches 9–12 append theirs):
 | 12 | `POST /api/v1/auth/google` → `authh.GoogleLogin(svc)` |
 | 12 | `POST /api/v1/auth/link/google` → `RequireAuth(...)(authh.LinkGoogle(svc))` |
 
+Account authentication never creates a device. The `device_identifier` in auth
+requests resolves an existing device (`FindDevice`); device registration
+(`RegisterDevice`) is an explicit onboarding step.
+
 ### Register (branch 7)
 
 1. `NormalizeEmail` (⇒ `ErrInvalidEmail`), `ValidatePassword` (⇒ `ErrWeakPassword`),
@@ -916,8 +930,9 @@ consulted for validity.
 5. Otherwise create the user: `DisplayName` from the Google `name` claim (fallback:
    email local part), `AvatarURL` from `picture` when non-empty, `GoogleAuth` populated
    with subject/normalized email/picture. `Insert` conflict ⇒ re-resolve once (subject
-   ⇒ treat as login; email ⇒ `ErrLinkRequired`; else propagate).
-6. `newSession`.
+   ⇒ treat as login; email ⇒ `ErrLinkRequired`; else propagate). A new user does not
+   create a device; device onboarding is a separate step.
+6. `newSession` resolves an existing device and never creates one.
 
 ### Link Google (branch 12)
 
@@ -962,5 +977,8 @@ consulted for validity.
 - `RequireVerifiedEmail` ships without a consumer (future pairing/transfer endpoints).
 - `users.device_ids` / `users.device_count` are not maintained yet (future
   device-management).
+- Device onboarding is not implemented yet: authentication resolves existing devices
+  with `FindDevice`; `RegisterDevice` is the explicit registration surface for future
+  device-management endpoints.
 - Password-change notification email and `sessions.ip` were flagged and deliberately
   excluded.

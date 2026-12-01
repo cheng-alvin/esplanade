@@ -62,7 +62,7 @@ server/
 │   ├── providers/google/    ← Google ID-token verification via OIDC (google)
 │   ├── repository/          ← User / Session / PasswordResetToken documents and queries (authrepo)
 │   └── service/             ← AuthService: every flow in one place
-├── devices/                 ← device-identifier → device ID resolution for sessions
+├── devices/                 ← device-identifier lookup plus explicit onboarding registration
 ├── email/                   ← SMTP sender plus a development log sender
 ├── ratelimit/               ← in-memory limiter for email-sending endpoints
 └── router/router.go         ← route registration via router.AuthDeps
@@ -142,8 +142,9 @@ back to signing in.
 ```
 
 - `device_identifier` is a client-generated opaque string, stable per install
-  (trimmed, non-empty, up to 256 characters). The server resolves it to a
-  stable device document per user; it scopes logout.
+  (trimmed, non-empty, up to 256 characters). The server resolves it to an
+  existing device document per user; it scopes logout. Devices are registered
+  explicitly during device onboarding, never implicitly by authentication.
 - The email is trimmed, lowercased, and validated; the password must be 8–128
   bytes.
 - Responds `201` with a token pair. Unverified users can sign in and use the
@@ -283,7 +284,8 @@ against Google's OIDC discovery document and the configured client ID.
   `409 link_required`. There is no auto-linking: the user signs in to the
   existing account and links explicitly.
 - Unknown subject and email → a new account is created (`display_name` from
-  the `name` claim, avatar from `picture`).
+  the `name` claim, avatar from `picture`). No device is created; device
+  onboarding is a separate step.
 - Bad, malformed, expired, or wrong-audience tokens → `401 invalid_google_token`;
   Google discovery being unreachable is a `500`, not a credential rejection.
 
@@ -377,7 +379,7 @@ definitions are in [AUTH.md](./AUTH.md), §4.
 | `users`                 | audited     | unique `email`; unique sparse `google_auth.subject`; sparse `email_auth.verification_token.token_hash` | carries its audit fields directly (no embedded base type); `status` is the lifecycle field |
 | `sessions`              | lightweight | `user_id`; `refresh_token_hash`; sparse `previous_token_hash`; TTL `purge_at` | hard-deleted on logout                                                                 |
 | `password_reset_tokens` | lightweight | `token_hash`; `user_id`; TTL `purge_at`                              | single-use                                                                             |
-| `devices`               | audited     | unique `(user_id, identifier)`                                       | created on the first session for a device identifier                                   |
+| `devices`               | audited     | unique `(user_id, identifier)`                                       | registered explicitly during device onboarding; auth only resolves existing devices    |
 
 All data-layer filters are built internally from typed parameters; no raw
 client input ever reaches a Mongo filter.
@@ -486,5 +488,8 @@ the user's sessions are revoked and the call fails `401 invalid_credentials`.
   transfer endpoints will use it.
 - **`users.device_ids` / `users.device_count`** are not maintained; device
   management will own them.
+- **Device onboarding is not implemented** — authentication only resolves
+  existing device identifiers; `RegisterDevice` is the explicit onboarding
+  surface for future device-management work.
 - **Password-change notification email** and a stored **session IP** were
   deliberately excluded.
