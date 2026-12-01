@@ -9,6 +9,8 @@ import (
 	"github.com/cheng-alvin/esplanade/server/respond"
 )
 
+// TODO fix this mess - yes this is a very bad approach, but it is not top priority!
+
 // writeError maps service sentinels onto stable HTTP status and error codes.
 // The default branch never leaks internal error text.
 func writeError(w http.ResponseWriter, err error) {
