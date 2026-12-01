@@ -45,9 +45,12 @@ func main() {
 	logger.Info("connected to mongo", zap.String("database", cfg.MongoDatabase))
 
 	mongoDB := esmongo.Database(mongoClient, cfg.MongoDatabase)
-
 	indexCtx, indexCancel := context.WithTimeout(context.Background(), 5*time.Second)
-	if _, err := mongoDB.Collection(devices.DeviceCollection).Indexes().CreateMany(indexCtx, devices.Device{}.Indexes()); err != nil {
+
+	devicesIndex := mongoDB.Collection(devices.DeviceCollection).Indexes()
+	emptyIndex :=devices.Device{}.Indexes();
+
+	if _, err := devicesIndex.CreateMany(indexCtx, emptyIndex); err != nil {
 		logger.Fatal("ensuring mongo indexes", zap.Error(err))
 	}
 	indexCancel()
