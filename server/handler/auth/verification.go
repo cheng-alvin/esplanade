@@ -44,6 +44,6 @@ func ResendVerification(svc *service.AuthService) http.HandlerFunc {
 			writeError(w, err)
 			return
 		}
-		respond.JSON(w, http.StatusOK, map[string]string{"message": genericEmailMessage})
+		respond.JSON(w, http.StatusOK, map[string]string{"message": passResetDefaultResponse})
 	}
 }
