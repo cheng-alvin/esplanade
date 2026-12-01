@@ -1,10 +1,9 @@
 // Package devices resolves client-generated device identifiers to stable
-// device document IDs for session linkage.
+// device document IDs for session linkage and records devices during onboarding.
 package devices
 
 import (
 	"context"
-	"errors"
 	"strings"
 	"time"
 
@@ -56,7 +55,13 @@ func NewStore(collection *mongo.Collection) *Store {
 	return &Store{collection: collection}
 }
 
-func (s *Store) FindOrRegister(ctx context.Context, userID bson.ObjectID, identifier string) (bson.ObjectID, error) {
+// TODO potentially need to be abstracted into the shared MongoDB primitive package
+
+// FindDevice returns the ID of the user's non-deleted device with the supplied
+// identifier. It never creates a device; an unknown identifier returns
+// esmongo.ErrNotFound. Invalid identifiers return
+// autherr.ErrInvalidDeviceIdentifier.
+func (s *Store) FindDevice(ctx context.Context, userID bson.ObjectID, identifier string) (bson.ObjectID, error) {
 	identifier, err := ValidateIdentifier(identifier)
 	if err != nil {
 		return bson.ObjectID{}, err
@@ -69,12 +74,19 @@ func (s *Store) FindOrRegister(ctx context.Context, userID bson.ObjectID, identi
 	}
 
 	var found Device
-	err = s.collection.FindOne(ctx, filter).Decode(&found)
-	if err == nil {
-		return found.ObjectID, nil
-	}
-	if !errors.Is(err, mongo.ErrNoDocuments) {
+	if err := s.collection.FindOne(ctx, filter).Decode(&found); err != nil {
 		return bson.ObjectID{}, esmongo.TranslateError(err)
+	}
+	return found.ObjectID, nil
+}
+
+// RegisterDevice creates a device for the user during onboarding and returns
+// its ID. A duplicate (user_id, identifier) returns esmongo.ErrConflict.
+// Invalid identifiers return autherr.ErrInvalidDeviceIdentifier.
+func (s *Store) RegisterDevice(ctx context.Context, userID bson.ObjectID, identifier string) (bson.ObjectID, error) {
+	identifier, err := ValidateIdentifier(identifier)
+	if err != nil {
+		return bson.ObjectID{}, err
 	}
 
 	now := time.Now().UTC()
@@ -86,18 +98,7 @@ func (s *Store) FindOrRegister(ctx context.Context, userID bson.ObjectID, identi
 		Identifier: identifier,
 	}
 	if _, err := s.collection.InsertOne(ctx, device); err != nil {
-		translated := esmongo.TranslateError(err)
-		if errors.Is(translated, esmongo.ErrConflict) {
-			// A concurrent call registered the same (user_id, identifier)
-			// between the find and the insert; the unique index guarantees a
-			// single winner, so re-read and hand back its ID rather than
-			// surfacing a spurious conflict.
-			var existing Device
-			if err := s.collection.FindOne(ctx, filter).Decode(&existing); err == nil {
-				return existing.ObjectID, nil
-			}
-		}
-		return bson.ObjectID{}, translated
+		return bson.ObjectID{}, esmongo.TranslateError(err)
 	}
 	return device.ObjectID, nil
 }
