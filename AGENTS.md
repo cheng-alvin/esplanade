@@ -70,6 +70,10 @@ local-first or E2E guarantees.
   heavier repository layer; resource packages build their own typed `bson.M`
   filters (never from raw client input) and own soft deletes (`deleted_at`) and
   TTL indexes.
+- Keep lookups side-effect free: a `Find*` query must not insert on a miss.
+  Split lookup from creation (`FindDevice` vs `RegisterDevice`); records are
+  created by an explicit onboarding/creation operation, not implicitly during
+  authentication.
 - Route Mongo errors through `db/mongo/errors.go`'s `TranslateError()` rather than
   checking `mongo.Is...` directly.
 - Sentinel errors belong to the package that owns the behaviour they represent

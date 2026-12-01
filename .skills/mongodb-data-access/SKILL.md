@@ -148,6 +148,13 @@ rather than driver options. For cursor pagination, use `Collection()` with
 `options.Find().SetSort(...).SetLimit(...)` and a `_id > afterID` filter —
 never skip/limit.
 
+Keep reads side-effect free: never fold an insert-on-miss into a query.
+Split lookup and creation into separate methods (for example
+`FindDevice` and `RegisterDevice`). A lookup miss returns
+`esmongo.ErrNotFound`; creation happens only through an explicit
+operation at the point the record is actually created (e.g. device
+onboarding), not implicitly during authentication.
+
 ### 4. Manage audit fields, soft deletes, and TTLs in writes
 
 Audited resources follow these rules:
@@ -268,6 +275,8 @@ These are non-negotiable, not stylistic preferences:
   domain-specific methods on `Manager`, and no per-resource wrappers
   whose only job is to repeat a single driver call — callers use the
   primitives or the raw collection directly.
+- Find-or-create helpers that insert when a lookup misses; split
+  `Find*` from `Register*`/`Create*` instead.
 - A package-level global `*mongo.Client` or collection instead of
   explicit dependency injection through `main.go` → `router.New` →
   handler constructor (matches how `cfg` and `logger` already flow).
