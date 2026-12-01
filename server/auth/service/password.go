@@ -16,9 +16,11 @@ import (
 	"go.uber.org/zap"
 )
 
-// ForgotPassword issues a single-use reset token. Responses are identical
-// whether or not the account exists (enumeration-safe), and the limiter runs
-// before any lookup for the same reason.
+// ForgotPassword issues a single-use reset token. The limiter runs before any
+// lookup so a rejection cannot reveal whether the account exists. When the
+// address cannot receive a reset (no account, or no email sign-in method),
+// ErrResetNotSent is returned and nothing is sent — callers facing end users
+// must answer it exactly like success (enumeration-safe).
 func (s *AuthService) ForgotPassword(ctx context.Context, email string) error {
 	normalized, err := emailprovider.NormalizeEmail(email)
 	if err != nil {
@@ -31,12 +33,12 @@ func (s *AuthService) ForgotPassword(ctx context.Context, email string) error {
 	user, err := s.users.FindByEmail(ctx, normalized)
 	if err != nil {
 		if errors.Is(err, esmongo.ErrNotFound) {
-			return nil
+			return autherr.ErrResetNotSent
 		}
 		return err
 	}
 	if user.EmailAuth == nil {
-		return nil
+		return autherr.ErrResetNotSent
 	}
 
 	now := time.Now().UTC()
