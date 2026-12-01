@@ -10,10 +10,10 @@ import (
 	"github.com/cheng-alvin/esplanade/server/respond"
 )
 
-// genericEmailMessage is the enumeration-safe response for forgot-password
+// passResetDefaultResponse is the enumeration-safe response for forgot-password
 // and unauthenticated resend-verification: identical whether or not the
 // account exists.
-const genericEmailMessage = "If an account exists for that email address, a message has been sent."
+const passResetDefaultResponse = "If an account exists for that email address, a message has been sent."
 
 // maxUserAgentLength bounds the user agent stored on a session.
 const maxUserAgentLength = 512
