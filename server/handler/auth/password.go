@@ -18,8 +18,14 @@ func ForgotPassword(svc *service.AuthService) http.HandlerFunc {
 		}
 
 		if err := svc.ForgotPassword(r.Context(), in.Email); err != nil {
-			writeError(w, err)
-			return
+			switch {
+			case errors.Is(err, autherr.ErrResetNotSent):
+				// Enumeration-safe: identical response whether or not the
+				// account exists.
+			default:
+				writeError(w, err)
+				return
+			}
 		}
 		respond.JSON(w, http.StatusOK, map[string]string{"message": passResetDefaultResponse})
 	}
