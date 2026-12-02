@@ -13,11 +13,7 @@ import (
 // refresh token the caller's device sessions are deleted instead.
 func Logout(svc *service.AuthService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		userID, ok := authmw.UserIDFrom(r.Context())
-		if !ok {
-			respond.ErrorCode(w, http.StatusUnauthorized, "invalid_token", "authentication required")
-			return
-		}
+		userID, _ := authmw.UserIDFrom(r.Context())
 		deviceID, _ := authmw.DeviceIDFrom(r.Context())
 
 		var in logoutRequest
@@ -35,12 +31,7 @@ func Logout(svc *service.AuthService) http.HandlerFunc {
 // the authenticated user.
 func LogoutAll(svc *service.AuthService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		userID, ok := authmw.UserIDFrom(r.Context())
-		if !ok {
-			respond.ErrorCode(w, http.StatusUnauthorized, "invalid_token", "authentication required")
-			return
-		}
-
+		userID, _ := authmw.UserIDFrom(r.Context())
 		if err := svc.LogoutAll(r.Context(), userID); err != nil {
 			writeError(w, err)
 			return
