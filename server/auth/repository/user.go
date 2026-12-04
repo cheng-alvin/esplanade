@@ -28,7 +28,7 @@ type User struct {
 	CreatedAt time.Time `bson:"created_at"`
 	UpdatedAt time.Time `bson:"updated_at"`
 
-	AuthMethods []AuthMethodEntry `bson:"auth_methods,omitempty"`
+	AuthMethods []AuthMethodBSON `bson:"auth_methods,omitempty"`
 }
 
 // User carries its audit fields directly so the persisted schema matches the
@@ -151,7 +151,7 @@ func (r *UserRepository) LinkAuthMethod(ctx context.Context, userID string, meth
 	}
 
 	res, err := r.collection.UpdateOne(ctx, scoped(filter), bson.M{
-		"$push": bson.M{"auth_methods": AuthMethodEntry{AuthMethod: method}},
+		"$push": bson.M{"auth_methods": AuthMethodBSON{AuthMethod: method}},
 		"$set":  bson.M{"updated_at": now},
 	})
 	if err != nil {
