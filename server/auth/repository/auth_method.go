@@ -88,14 +88,18 @@ func (m *UnknownMethod) MarshalBSON() ([]byte, error) {
 	return append([]byte(nil), m.raw...), nil
 }
 
-// AuthMethodEntry is the BSON wrapper for one AuthMethod. The driver cannot
-// decode into the interface directly, so this type owns the discriminator and
-// the concrete-type registry.
-type AuthMethodEntry struct {
+// AuthMethodBSON is the BSON wrapper for one AuthMethod. The driver
+// cannot decode into the interface directly, so this type owns the
+// discriminator and the concrete-type registry.
+
+// The discriminator identifies the concrete AuthMethod type, while the
+// registry maps it to a constructor so BSON can be decoded into the
+// correct implementation.
+type AuthMethodBSON struct {
 	AuthMethod AuthMethod `bson:"-"`
 }
 
-func (e AuthMethodEntry) MarshalBSON() ([]byte, error) {
+func (e AuthMethodBSON) MarshalBSON() ([]byte, error) {
 	if e.AuthMethod == nil {
 		return nil, fmt.Errorf("repository: nil auth method")
 	}
@@ -107,14 +111,12 @@ func (e AuthMethodEntry) MarshalBSON() ([]byte, error) {
 	return bson.Marshal(e.AuthMethod)
 }
 
-func (e *AuthMethodEntry) UnmarshalBSON(data []byte) error {
+func (e *AuthMethodBSON) UnmarshalBSON(data []byte) error {
 	kindValue := bson.Raw(data).Lookup("method")
-	if kindValue.IsZero() {
-		return fmt.Errorf("repository: auth method is missing the method discriminator")
-	}
-	kind, ok := kindValue.StringValueOK()
-	if !ok {
-		return fmt.Errorf("repository: auth method discriminator is not a string")
+	kind, str_ok := kindValue.StringValueOK()
+
+	if !str_ok || kindValue.IsZero() {
+		return fmt.Errorf("repository: auth method discriminator is not valid")
 	}
 
 	constructor, ok := authMethodRegistry[AuthMethodKind(kind)]
@@ -147,7 +149,7 @@ func GoogleAuthMethodKey(subject string) string {
 }
 
 // FirstAuthMethod returns the first entry of type T, if the user has one.
-func FirstAuthMethod[T AuthMethod](methods []AuthMethodEntry) (T, bool) {
+func FirstAuthMethod[T AuthMethod](methods []AuthMethodBSON) (T, bool) {
 	var zero T
 	for _, entry := range methods {
 		if method, ok := entry.AuthMethod.(T); ok {
@@ -158,7 +160,7 @@ func FirstAuthMethod[T AuthMethod](methods []AuthMethodEntry) (T, bool) {
 }
 
 // AllAuthMethods returns every entry of type T.
-func AllAuthMethods[T AuthMethod](methods []AuthMethodEntry) []T {
+func AllAuthMethods[T AuthMethod](methods []AuthMethodBSON) []T {
 	matches := make([]T, 0)
 	for _, entry := range methods {
 		if method, ok := entry.AuthMethod.(T); ok {
