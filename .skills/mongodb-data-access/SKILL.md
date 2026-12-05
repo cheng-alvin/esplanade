@@ -9,8 +9,7 @@ description: >
   whenever the user wants to store, query, update, or delete something
   in Mongo, add a new collection or resource with persistence, touch
   `db/mongo/` or any per-resource package, or asks how the server talks
-  to the database — including the auth resources (`users`,
-  `auth_identities`, `sessions`, `email_verification_tokens`,
+  to the database — including the auth resources (`users`, `sessions`,
   `password_reset_tokens`). Persistence code builds on the thin
   `Manager`, `Base`, and `BaseAudited` primitives; do not introduce a
   heavier repository layer.
@@ -222,6 +221,32 @@ mux.HandleFunc("GET /api/v1/devices", devices.List(devicesStore))
 Building `devicesStore` happens in `main.go`, alongside the existing
 `mongoClient`/`mongoDB` setup, and gets passed down to `router.New` the
 same way `mongoClient` already is.
+
+## Discriminated subdocuments (the `auth_methods` pattern)
+
+When one field holds several concrete types chosen by a discriminator
+(e.g. `users.auth_methods`, where each entry is a `password` or `google`
+method), do not hand-roll type switches at call sites. Follow
+`auth/repository/auth_method.go`:
+
+- A wrapper type (`AuthMethodEntry`) owns the field and implements
+  `Marshaler`/`Unmarshaler`. Marshalling writes the discriminator from the
+  concrete type's `Kind()` — never trust a caller-set value. Unmarshalling
+  reads only the discriminator, then allocates from a registry map
+  (`method → constructor`). The driver cannot decode into an interface, so
+  slices hold the wrapper (`[]AuthMethodEntry`), never the interface.
+- Unrecognised discriminators decode into an `UnknownMethod` that keeps the
+  raw bytes and re-encodes them unchanged, so a rollback or mixed-version
+  deploy never destroys data it cannot interpret.
+- Array invariants ("at most one password entry", "no duplicate key") cannot
+  come from unique multikey indexes — those only span documents, not entries
+  inside one array. Enforce them in each write's filter (`$nor` +
+  `$elemMatch`) and translate a zero-match update into `esmongo.ErrConflict`.
+- Target single entries with `arrayFilters` (`auth_methods.$[m].…`), keyed by
+  the entry's stable `id` (an ObjectID minted by the repository, not the
+  client).
+- For lookups over an optional array field, use a unique partial index:
+  `SetPartialFilterExpression(bson.M{"auth_methods.key": bson.M{"$exists": true}})`.
 
 ## Error handling
 
