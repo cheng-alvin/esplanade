@@ -1,5 +1,6 @@
 :root {
   --color-surface: #faf9f7;
+  --color-surface-raised: #ffffff;
   --color-text: #1f1e1d;
   --color-text-muted: #6f6e69;
   --color-border: #e5e2dc;
@@ -34,6 +35,7 @@
 @media (prefers-color-scheme: dark) {
   :root {
     --color-surface: #21201e;
+    --color-surface-raised: #2a2926;
     --color-text: #edebe6;
     --color-text-muted: #a5a29a;
     --color-border: #383631;
@@ -53,6 +55,7 @@
 @media (forced-colors: active) {
   :root {
     --color-surface: Canvas;
+    --color-surface-raised: Canvas;
     --color-text: CanvasText;
     --color-text-muted: CanvasText;
     --color-border: CanvasText;

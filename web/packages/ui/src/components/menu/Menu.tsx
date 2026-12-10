@@ -16,16 +16,3 @@ export function Menu({ trigger, className, children, ...props }: MenuProps) {
     </details>
   );
 }
-
-export type MenuItemProps =
-  | ({ as?: "button" } & ComponentProps<"button">)
-  | ({ as: "a" } & ComponentProps<"a">);
-
-export function MenuItem({ as = "button", className, ...props }: MenuItemProps) {
-  const classNames = clsx(styles.item, className);
-
-  if (as === "a") {
-    return <a className={classNames} {...(props as ComponentProps<"a">)} />;
-  }
-  return <button type="button" className={classNames} {...(props as ComponentProps<"button">)} />;
-}

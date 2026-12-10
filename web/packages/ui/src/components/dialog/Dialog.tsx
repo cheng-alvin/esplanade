@@ -2,7 +2,7 @@ import { useEffect, useId, useRef } from "react";
 import clsx from "clsx";
 import type { ComponentProps, ReactNode } from "react";
 
-import { IconButton } from "../IconButton/IconButton";
+import { IconButton } from "../icon-button/IconButton";
 import styles from "./Dialog.module.css";
 
 export interface DialogProps extends Omit<ComponentProps<"dialog">, "title"> {
