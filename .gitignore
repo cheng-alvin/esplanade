@@ -74,3 +74,9 @@ graphify-out/.graphify_python
 server/bin/
 server/config.yaml
 server/vendor/
+
+# JavaScript
+node_modules/
+.next/
+out/
+*.tsbuildinfo
