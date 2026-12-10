@@ -1,0 +1,32 @@
+.stack {
+  display: flex;
+  min-width: 0;
+}
+
+.row {
+  flex-direction: row;
+}
+
+.column {
+  flex-direction: column;
+}
+
+.xs {
+  gap: 0.25rem;
+}
+
+.sm {
+  gap: 0.5rem;
+}
+
+.md {
+  gap: 1rem;
+}
+
+.lg {
+  gap: 1.5rem;
+}
+
+.xl {
+  gap: 2rem;
+}
