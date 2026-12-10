@@ -3,6 +3,8 @@ import type { ComponentProps } from "react";
 
 import styles from "./Separator.module.css";
 
-export function Separator({ className, ...props }: ComponentProps<"hr">) {
+export type SeparatorProps = ComponentProps<"hr">;
+
+export function Separator({ className, ...props }: SeparatorProps) {
   return <hr className={clsx(styles.separator, className)} {...props} />;
 }

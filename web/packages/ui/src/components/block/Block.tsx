@@ -3,6 +3,8 @@ import type { ComponentProps } from "react";
 
 import styles from "./Block.module.css";
 
-export function Block({ className, ...props }: ComponentProps<"div">) {
+export type BlockProps = ComponentProps<"div">;
+
+export function Block({ className, ...props }: BlockProps) {
   return <div className={clsx(styles.block, className)} {...props} />;
 }
