@@ -1,3 +1,8 @@
 .nav {
   font-size: 0.875rem;
 }
+
+.nav a[aria-current="page"] {
+  font-weight: 600;
+  background: var(--color-hover);
+}

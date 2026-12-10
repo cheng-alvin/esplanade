@@ -5,6 +5,7 @@ export { Checkbox, type CheckboxProps } from "./components/checkbox/Checkbox";
 export { Dialog, type DialogProps } from "./components/dialog/Dialog";
 export { EmptyState, type EmptyStateProps } from "./components/empty-state/EmptyState";
 export { Field, type FieldProps } from "./components/field/Field";
+export { FileInput, type FileInputProps } from "./components/file-input/FileInput";
 export { Heading, type HeadingProps } from "./components/heading/Heading";
 export { IconButton, type IconButtonProps } from "./components/icon-button/IconButton";
 export { Link, type LinkProps } from "./components/link/Link";
