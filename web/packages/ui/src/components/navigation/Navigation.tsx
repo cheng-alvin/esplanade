@@ -1,8 +1,8 @@
 import clsx from "clsx";
 import type { ComponentProps } from "react";
 
-import { Row } from "../Row/Row";
-import { Stack } from "../Stack/Stack";
+import { Row } from "../row/Row";
+import { Stack } from "../stack/Stack";
 import styles from "./Navigation.module.css";
 
 export interface NavigationProps extends Omit<ComponentProps<"nav">, "aria-label"> {

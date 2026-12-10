@@ -17,7 +17,7 @@ export interface EmptyStateProps {
 export function EmptyState({ title, description, action, className, ref }: EmptyStateProps) {
   return (
     <div ref={ref} className={cn(styles.empty, className)}>
-      <Heading level={3} size="sm">
+      <Heading level={3}>
         {title}
       </Heading>
       {description ? <Text variant="muted">{description}</Text> : null}
