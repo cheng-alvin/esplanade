@@ -1,0 +1,12 @@
+{
+  "name": "esplanade",
+  "private": true,
+  "packageManager": "yarn@1.22.19",
+  "engines": {
+    "node": ">=22"
+  },
+  "workspaces": [
+    "web/apps/*",
+    "web/packages/*"
+  ]
+}
