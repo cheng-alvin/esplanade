@@ -1,10 +1,10 @@
 import clsx from "clsx";
-import type { ComponentProps } from "react";
+import type { ComponentProps, Ref } from "react";
 
 import styles from "./Block.module.css";
 
 export type BlockProps = ComponentProps<"div">;
 
-export function Block({ className, ...props }: BlockProps) {
-  return <div className={clsx(styles.block, className)} {...props} />;
+export function Block({ className, ref, ...props }: BlockProps) {
+  return <div ref={ref} className={clsx(styles.block, className)} {...props} />;
 }
