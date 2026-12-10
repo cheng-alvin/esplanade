@@ -1,0 +1,17 @@
+.progress {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.875rem;
+  color: var(--color-ink-secondary);
+}
+
+.bar {
+  width: 100%;
+  accent-color: var(--color-ink);
+}

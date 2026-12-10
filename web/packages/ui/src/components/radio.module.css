@@ -1,0 +1,29 @@
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.legend {
+  padding: 0;
+  font-weight: 500;
+}
+
+.radio {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font: inherit;
+  color: var(--color-ink);
+  cursor: pointer;
+}
+
+.radio input {
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  accent-color: var(--color-ink);
+}

@@ -1,0 +1,6 @@
+.heading {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-weight: 600;
+  line-height: 1.25;
+}

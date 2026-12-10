@@ -1,0 +1,11 @@
+.text {
+  margin: 0;
+}
+
+.secondary {
+  color: var(--color-ink-secondary);
+}
+
+.muted {
+  color: var(--color-ink-muted);
+}
