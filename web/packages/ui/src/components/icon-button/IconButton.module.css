@@ -1,0 +1,18 @@
+.square {
+  padding: 0;
+}
+
+.sm {
+  width: 28px;
+  height: 28px;
+}
+
+.md {
+  width: 32px;
+  height: 32px;
+}
+
+.square > svg {
+  width: 16px;
+  height: 16px;
+}
