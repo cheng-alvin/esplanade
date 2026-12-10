@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import type { ComponentProps } from "react";
+import type { ComponentProps, Ref } from "react";
 
 import styles from "./Progress.module.css";
 
@@ -10,6 +10,6 @@ export type ProgressProps = ComponentProps<"progress">;
  * visible text label (e.g. "Copying… 3 of 10") and point aria-describedby or
  * a <label> at that text — the bar alone is not an accessible status.
  */
-export function Progress({ className, ...props }: ProgressProps) {
-  return <progress className={clsx(styles.progress, className)} {...props} />;
+export function Progress({ className, ref, ...props }: ProgressProps) {
+  return <progress ref={ref} className={clsx(styles.progress, className)} {...props} />;
 }

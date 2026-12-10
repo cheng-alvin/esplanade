@@ -1,6 +1,6 @@
-import type { FieldsetHTMLAttributes, Ref } from "react";
+import clsx from "clsx";
+import type { ChangeEvent, FieldsetHTMLAttributes, Ref } from "react";
 
-import { cn } from "../../cn";
 import styles from "./RadioGroup.module.css";
 
 export interface RadioGroupProps extends FieldsetHTMLAttributes<HTMLFieldSetElement> {
@@ -8,12 +8,27 @@ export interface RadioGroupProps extends FieldsetHTMLAttributes<HTMLFieldSetElem
   label: string;
   name: string;
   options: Array<{ value: string; label: string; disabled?: boolean }>;
+  /** Selected value in controlled mode; omit for uncontrolled use with `defaultValue`. */
+  value?: string;
+  defaultValue?: string;
+  onChange?: (event: ChangeEvent<HTMLFieldSetElement>) => void;
   ref?: Ref<HTMLFieldSetElement>;
 }
 
-export function RadioGroup({ label, name, options, className, ref, ...rest }: RadioGroupProps) {
+export function RadioGroup({
+  label,
+  name,
+  options,
+  value,
+  defaultValue,
+  className,
+  ref,
+  ...rest
+}: RadioGroupProps) {
+  const controlled = value !== undefined;
+
   return (
-    <fieldset ref={ref} className={cn(styles.group, className)} {...rest}>
+    <fieldset ref={ref} className={clsx(styles.group, className)} {...rest}>
       <legend className={styles.legend}>{label}</legend>
       <div className={styles.options}>
         {options.map((option) => (
@@ -22,6 +37,8 @@ export function RadioGroup({ label, name, options, className, ref, ...rest }: Ra
               type="radio"
               name={name}
               value={option.value}
+              checked={controlled ? option.value === value : undefined}
+              defaultChecked={controlled ? undefined : option.value === defaultValue}
               disabled={option.disabled}
               className={styles.radio}
             />
