@@ -1,4 +1,5 @@
 :root {
+  color-scheme: light;
   --color-surface: #faf9f7;
   --color-surface-raised: #ffffff;
   --color-text: #1f1e1d;
@@ -34,6 +35,7 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
+    color-scheme: dark;
     --color-surface: #21201e;
     --color-surface-raised: #2a2926;
     --color-text: #edebe6;

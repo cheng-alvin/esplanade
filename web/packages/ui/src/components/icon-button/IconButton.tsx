@@ -1,6 +1,6 @@
+import clsx from "clsx";
 import type { ButtonHTMLAttributes, ReactElement, Ref } from "react";
 
-import { cn } from "../../cn";
 import buttonStyles from "../button/Button.module.css";
 import styles from "./IconButton.module.css";
 
@@ -19,7 +19,7 @@ export function IconButton({ icon, variant = "secondary", size = "md", className
     <button
       ref={ref}
       type="button"
-      className={cn(buttonStyles.button, buttonStyles[variant], styles.square, styles[size], className)}
+      className={clsx(buttonStyles.button, buttonStyles[variant], styles.square, styles[size], className)}
       {...rest}
     >
       {icon}

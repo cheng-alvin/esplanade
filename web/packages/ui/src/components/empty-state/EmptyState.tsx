@@ -1,6 +1,6 @@
+import clsx from "clsx";
 import type { ReactNode, Ref } from "react";
 
-import { cn } from "../../cn";
 import { Heading } from "../heading/Heading";
 import { Text } from "../text/Text";
 import styles from "./EmptyState.module.css";
@@ -16,7 +16,7 @@ export interface EmptyStateProps {
 
 export function EmptyState({ title, description, action, className, ref }: EmptyStateProps) {
   return (
-    <div ref={ref} className={cn(styles.empty, className)}>
+    <div ref={ref} className={clsx(styles.empty, className)}>
       <Heading level={3}>
         {title}
       </Heading>

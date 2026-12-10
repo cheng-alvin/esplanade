@@ -1,6 +1,6 @@
+import clsx from "clsx";
 import type { InputHTMLAttributes, Ref } from "react";
 
-import { cn } from "../../cn";
 import styles from "./TextInput.module.css";
 
 export interface TextInputProps extends InputHTMLAttributes<HTMLInputElement> {
@@ -8,5 +8,5 @@ export interface TextInputProps extends InputHTMLAttributes<HTMLInputElement> {
 }
 
 export function TextInput({ className, ref, ...rest }: TextInputProps) {
-  return <input ref={ref} className={cn(styles.input, className)} {...rest} />;
+  return <input ref={ref} className={clsx(styles.input, className)} {...rest} />;
 }
