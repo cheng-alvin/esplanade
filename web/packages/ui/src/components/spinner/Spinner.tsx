@@ -3,6 +3,8 @@ import type { ComponentProps } from "react";
 
 import styles from "./Spinner.module.css";
 
-export function Spinner({ className, ...props }: ComponentProps<"span">) {
+export type SpinnerProps = ComponentProps<"span">;
+
+export function Spinner({ className, ...props }: SpinnerProps) {
   return <span aria-hidden="true" className={clsx(styles.spinner, className)} {...props} />;
 }
