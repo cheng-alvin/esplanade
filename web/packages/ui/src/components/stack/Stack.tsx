@@ -1,7 +1,7 @@
 import clsx from "clsx";
 import type { ComponentProps, Ref } from "react";
 
-import styles from "./Stack.module.css";
+import styles from "../../styles/components/stack.module.css";
 
 export type StackGap = "xs" | "sm" | "md" | "lg" | "xl";
 
