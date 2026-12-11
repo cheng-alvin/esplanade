@@ -1,7 +1,7 @@
 import clsx from "clsx";
 import type { ComponentProps, ReactNode } from "react";
 
-import styles from "./Menu.module.css";
+import styles from "../../styles/components/menu.module.css";
 
 export interface MenuProps extends ComponentProps<"details"> {
   /** Content of the pill trigger rendered inside <summary>. */

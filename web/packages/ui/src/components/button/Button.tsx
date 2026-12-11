@@ -1,7 +1,7 @@
 import clsx from "clsx";
 import type { ComponentProps, Ref } from "react";
 
-import styles from "./Button.module.css";
+import styles from "../../styles/components/button.module.css";
 
 export interface ButtonProps extends ComponentProps<"button"> {
   variant?: "primary" | "secondary" | "ghost";

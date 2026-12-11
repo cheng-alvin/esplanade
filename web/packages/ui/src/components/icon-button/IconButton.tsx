@@ -1,8 +1,8 @@
 import clsx from "clsx";
 import type { ButtonHTMLAttributes, ReactElement, Ref } from "react";
 
-import buttonStyles from "../button/Button.module.css";
-import styles from "./IconButton.module.css";
+import buttonStyles from "../../styles/components/button.module.css";
+import styles from "../../styles/components/icon-button.module.css";
 
 export interface IconButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "aria-label"> {
   /** Single icon element, sized to the button. */

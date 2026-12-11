@@ -20,6 +20,7 @@ export { Separator, type SeparatorProps } from "./components/separator/Separator
 export { Spinner, type SpinnerProps } from "./components/spinner/Spinner";
 export { Stack, type StackProps } from "./components/stack/Stack";
 export { Status, type StatusProps } from "./components/status/Status";
+export { Switch, type SwitchProps } from "./components/switch/Switch";
 export { Tag, type TagProps } from "./components/tag/Tag";
 export { Text, type TextProps } from "./components/text/Text";
 export { TextArea, type TextAreaProps } from "./components/text-area/TextArea";

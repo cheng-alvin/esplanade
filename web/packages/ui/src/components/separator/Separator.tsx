@@ -1,7 +1,7 @@
 import clsx from "clsx";
-import type { ComponentProps, Ref } from "react";
+import type { ComponentProps } from "react";
 
-import styles from "./Separator.module.css";
+import styles from "../../styles/components/separator.module.css";
 
 export type SeparatorProps = ComponentProps<"hr">;
 

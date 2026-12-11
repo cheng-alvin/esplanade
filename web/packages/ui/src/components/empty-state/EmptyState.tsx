@@ -3,7 +3,7 @@ import type { ReactNode, Ref } from "react";
 
 import { Heading } from "../heading/Heading";
 import { Text } from "../text/Text";
-import styles from "./EmptyState.module.css";
+import styles from "../../styles/components/empty-state.module.css";
 
 export interface EmptyStateProps {
   title: string;

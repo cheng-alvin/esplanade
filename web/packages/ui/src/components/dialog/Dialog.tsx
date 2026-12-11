@@ -1,9 +1,11 @@
+"use client";
+
 import { useEffect, useId, useRef } from "react";
 import clsx from "clsx";
 import type { ComponentProps, ReactNode } from "react";
 
 import { IconButton } from "../icon-button/IconButton";
-import styles from "./Dialog.module.css";
+import styles from "../../styles/components/dialog.module.css";
 
 export interface DialogProps extends Omit<ComponentProps<"dialog">, "title"> {
   open: boolean;
@@ -43,9 +45,11 @@ export function Dialog({
         <h2 id={titleId} className={styles.title}>
           {title}
         </h2>
-        <IconButton aria-label="Close" onClick={() => ref.current?.close()}>
-          ✕
-        </IconButton>
+        <IconButton
+          aria-label="Close"
+          icon={<span aria-hidden="true">✕</span>}
+          onClick={() => ref.current?.close()}
+        />
       </div>
       {children}
     </dialog>

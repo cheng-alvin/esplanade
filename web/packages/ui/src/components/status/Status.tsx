@@ -1,7 +1,7 @@
 import clsx from "clsx";
 import type { ComponentProps } from "react";
 
-import styles from "./Status.module.css";
+import styles from "../../styles/components/status.module.css";
 
 export interface StatusProps extends ComponentProps<"span"> {
   /** Dot tint only; the label text must carry the meaning on its own. */

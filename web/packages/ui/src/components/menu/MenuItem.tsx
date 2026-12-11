@@ -1,7 +1,7 @@
 import clsx from "clsx";
-import type { ButtonHTMLAttributes, MouseEventHandler, Ref } from "react";
+import type { AnchorHTMLAttributes, ButtonHTMLAttributes, MouseEventHandler, Ref } from "react";
 
-import styles from "./MenuItem.module.css";
+import styles from "../../styles/components/menu-item.module.css";
 
 export interface MenuItemProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "onClick" | "type"> {
   /** Render as a link instead of a button. */
@@ -23,7 +23,7 @@ export function MenuItem({ href, className, onClick, ref, children, ...rest }: M
         href={href}
         className={clsx(styles.item, className)}
         onClick={handleClick as MouseEventHandler<HTMLAnchorElement>}
-        {...rest}
+        {...(rest as AnchorHTMLAttributes<HTMLAnchorElement>)}
       >
         {children}
       </a>

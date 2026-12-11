@@ -1,7 +1,7 @@
 import clsx from "clsx";
-import type { ComponentProps, Ref } from "react";
+import type { ComponentProps } from "react";
 
-import styles from "./Card.module.css";
+import styles from "../../styles/components/card.module.css";
 
 export type CardProps = ComponentProps<"div">;
 

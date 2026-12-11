@@ -1,7 +1,7 @@
 import clsx from "clsx";
 import type { ChangeEvent, FieldsetHTMLAttributes, Ref } from "react";
 
-import styles from "./RadioGroup.module.css";
+import styles from "../../styles/components/radio-group.module.css";
 
 export interface RadioGroupProps extends FieldsetHTMLAttributes<HTMLFieldSetElement> {
   /** Visible caption rendered as the group's legend. */
