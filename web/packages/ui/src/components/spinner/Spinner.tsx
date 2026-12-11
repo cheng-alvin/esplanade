@@ -1,7 +1,7 @@
 import clsx from "clsx";
 import type { ComponentProps } from "react";
 
-import styles from "./Spinner.module.css";
+import styles from "../../styles/components/spinner.module.css";
 
 export type SpinnerProps = ComponentProps<"span">;
 

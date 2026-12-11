@@ -1,7 +1,7 @@
 import clsx from "clsx";
 import type { ComponentProps } from "react";
 
-import styles from "./Row.module.css";
+import styles from "../../styles/components/row.module.css";
 
 export type RowProps =
   | ({ as?: "div" } & ComponentProps<"div">)

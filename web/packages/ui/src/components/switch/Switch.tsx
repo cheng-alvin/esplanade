@@ -1,7 +1,7 @@
 import clsx from "clsx";
-import type { ComponentProps, Ref } from "react";
+import type { ComponentProps } from "react";
 
-import styles from "./Switch.module.css";
+import styles from "../../styles/components/switch.module.css";
 
 export type SwitchProps = Omit<ComponentProps<"input">, "type">;
 
