@@ -1,7 +1,7 @@
 import clsx from "clsx";
 import type { ComponentProps } from "react";
 
-import styles from "./Text.module.css";
+import styles from "../../styles/components/text.module.css";
 
 export interface TextProps extends ComponentProps<"p"> {
   /** "muted" dims secondary text; "mono" sets the technical monospace face. */
