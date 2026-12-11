@@ -3,7 +3,7 @@ import type { ComponentProps } from "react";
 
 import { Row } from "../row/Row";
 import { Stack } from "../stack/Stack";
-import styles from "./Navigation.module.css";
+import styles from "../../styles/components/navigation.module.css";
 
 export interface NavigationProps extends Omit<ComponentProps<"nav">, "aria-label"> {
   /** Accessible name announced for the nav landmark. */

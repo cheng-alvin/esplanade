@@ -1,7 +1,7 @@
 import clsx from "clsx";
 import type { ComponentProps, ElementType } from "react";
 
-import styles from "./Heading.module.css";
+import styles from "../../styles/components/heading.module.css";
 
 export type HeadingLevel = 1 | 2 | 3 | 4 | 5 | 6;
 

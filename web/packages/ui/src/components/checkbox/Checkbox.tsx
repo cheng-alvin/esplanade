@@ -1,7 +1,7 @@
 import clsx from "clsx";
-import type { ComponentProps, Ref } from "react";
+import type { ComponentProps } from "react";
 
-import styles from "./Checkbox.module.css";
+import styles from "../../styles/components/checkbox.module.css";
 
 export type CheckboxProps = Omit<ComponentProps<"input">, "type">;
 

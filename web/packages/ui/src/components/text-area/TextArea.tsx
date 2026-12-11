@@ -1,7 +1,7 @@
 import clsx from "clsx";
 import type { TextareaHTMLAttributes, Ref } from "react";
 
-import styles from "./TextArea.module.css";
+import styles from "../../styles/components/text-area.module.css";
 
 export interface TextAreaProps extends TextareaHTMLAttributes<HTMLTextAreaElement> {
   ref?: Ref<HTMLTextAreaElement>;

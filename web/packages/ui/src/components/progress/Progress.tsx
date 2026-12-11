@@ -1,7 +1,7 @@
 import clsx from "clsx";
-import type { ComponentProps, Ref } from "react";
+import type { ComponentProps } from "react";
 
-import styles from "./Progress.module.css";
+import styles from "../../styles/components/progress.module.css";
 
 export type ProgressProps = ComponentProps<"progress">;
 

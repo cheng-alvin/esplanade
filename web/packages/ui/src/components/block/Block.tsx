@@ -1,7 +1,7 @@
 import clsx from "clsx";
-import type { ComponentProps, Ref } from "react";
+import type { ComponentProps } from "react";
 
-import styles from "./Block.module.css";
+import styles from "../../styles/components/block.module.css";
 
 export type BlockProps = ComponentProps<"div">;
 
