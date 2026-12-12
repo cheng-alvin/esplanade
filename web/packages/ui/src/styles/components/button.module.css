@@ -7,6 +7,7 @@
   border: 1px solid transparent;
   border-radius: var(--radius-pill);
   font-weight: 500;
+  line-height: 1.5;
   cursor: pointer;
   transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
 }
