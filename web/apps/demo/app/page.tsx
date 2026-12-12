@@ -4,8 +4,11 @@ import {
   Field,
   Heading,
   Link,
+  PasswordInput,
+  Select,
   Stack,
   Text,
+  TextArea,
   TextInput,
 } from "@esplanade/ui";
 
@@ -20,8 +23,8 @@ export default function Page() {
             <Text variant="mono">@esplanade/ui</Text>
             <Heading level={1}>A focused UI kit for the web</Heading>
             <Text>
-              Eight monochrome components for landing pages, built on native elements and the
-              platform&apos;s own font stack.
+              A compact monochrome component set for landing pages, built on native elements and
+              the platform&apos;s own font stack.
             </Text>
             <Text variant="muted">
               Explore the <Link href="#components">components</Link> or see how rendered Markdown
@@ -91,14 +94,19 @@ export default function Page() {
               <Card className={styles.formCard}>
                 <Stack gap="lg">
                   <Stack gap="sm">
-                    <Heading level={3}>Field &amp; TextInput</Heading>
+                    <Heading level={3}>Form controls</Heading>
                     <Text variant="muted">
-                      Fields connect labels, hints, and errors to their native inputs.
+                      Fields connect labels, hints, and errors to native form controls.
                     </Text>
                   </Stack>
                   <div className={styles.fields}>
                     <Field label="Device name" hint="Visible to your other devices.">
-                      <TextInput name="device-name" defaultValue="Studio Mac" autoComplete="off" />
+                      <TextInput
+                        type="text"
+                        name="device-name"
+                        defaultValue="Studio Mac"
+                        autoComplete="off"
+                      />
                     </Field>
                     <Field label="Recipient email" error="Enter an email address.">
                       <TextInput
@@ -109,7 +117,70 @@ export default function Page() {
                         required
                       />
                     </Field>
+                    <Field label="Password" hint="Use at least 12 characters.">
+                      <PasswordInput
+                        name="password"
+                        placeholder="Create a password"
+                        autoComplete="new-password"
+                        minLength={12}
+                        required
+                      />
+                    </Field>
+                    <Field label="Find a device">
+                      <TextInput
+                        type="search"
+                        name="device-search"
+                        placeholder="Search by name"
+                        autoComplete="off"
+                      />
+                    </Field>
+                    <Field label="Phone number" hint="Include your country code.">
+                      <TextInput
+                        type="tel"
+                        name="phone"
+                        placeholder="+1 555 123 4567"
+                        autoComplete="tel"
+                      />
+                    </Field>
+                    <Field label="Personal website">
+                      <TextInput
+                        type="url"
+                        name="website"
+                        placeholder="https://example.com"
+                        autoComplete="url"
+                      />
+                    </Field>
+                    <Field label="Transfer limit" hint="Maximum files per batch.">
+                      <TextInput
+                        type="number"
+                        name="transfer-limit"
+                        placeholder="100"
+                        min={1}
+                        inputMode="numeric"
+                      />
+                    </Field>
+                    <Field label="Available from">
+                      <TextInput type="date" name="available-from" />
+                    </Field>
+                    <Field label="Destination device" hint="Choose where to send your files.">
+                      <Select name="destination" placeholder="Choose a device" required>
+                        <option value="studio-mac">Studio Mac</option>
+                        <option value="living-room-pc">Living room PC</option>
+                        <option value="pixel-phone">Pixel phone</option>
+                      </Select>
+                    </Field>
+                    <Field
+                      className={styles.full}
+                      label="Transfer note"
+                      hint="Add context for the recipient (optional)."
+                    >
+                      <TextArea name="note" placeholder="What are you sending?" />
+                    </Field>
                   </div>
+                  <Stack direction="row" gap="sm" className={styles.wrap}>
+                    <Button variant="primary">Save changes</Button>
+                    <Button>Cancel</Button>
+                  </Stack>
                 </Stack>
               </Card>
             </div>
