@@ -1,0 +1,179 @@
+.shell {
+  width: min(72rem, calc(100% - 3rem));
+  margin: 0 auto;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+  padding: 1.75rem 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.wordmark {
+  color: var(--color-text);
+  font-size: 1.125rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  text-decoration: none;
+}
+
+.nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.75rem 1.5rem;
+}
+
+.navLink {
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+  text-decoration: none;
+}
+
+.navLink:hover {
+  color: var(--color-text);
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+
+.signupLink {
+  padding: 0.375rem 0.875rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  color: var(--color-text);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  text-decoration: none;
+}
+
+.signupLink:hover {
+  background: var(--color-hover);
+}
+
+.hero {
+  padding: 7rem 0 8rem;
+}
+
+.eyebrow {
+  color: var(--color-text-muted);
+  font-size: 0.8125rem;
+}
+
+.heroTitle {
+  max-width: 20ch;
+  font-size: clamp(2.5rem, 4vw, 3rem);
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+}
+
+.lede {
+  max-width: 62ch;
+  font-size: 1.125rem;
+  line-height: 1.65;
+}
+
+.signup {
+  max-width: 28rem;
+  margin-top: 1rem;
+  scroll-margin-top: 2rem;
+}
+
+.form {
+  width: 100%;
+}
+
+.submitButton {
+  width: 100%;
+}
+
+.signupNote {
+  font-size: 0.8125rem;
+}
+
+.howItWorks {
+  padding: 6rem 0;
+  border-top: 1px solid var(--color-border);
+  scroll-margin-top: 2rem;
+}
+
+.sectionIntro {
+  max-width: 44rem;
+}
+
+.features {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+  list-style: none;
+}
+
+.platforms {
+  color: var(--color-text-muted);
+  font-size: 0.8125rem;
+}
+
+.footer {
+  padding: 2rem 0 3rem;
+  border-top: 1px solid var(--color-border);
+}
+
+.footerContent {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+}
+
+.footerMeta {
+  font-size: 0.8125rem;
+}
+
+@media (max-width: 48rem) {
+  .hero {
+    padding: 5rem 0 6rem;
+  }
+
+  .howItWorks {
+    padding: 4.5rem 0;
+  }
+
+  .features {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 36rem) {
+  .shell {
+    width: min(72rem, calc(100% - 2rem));
+  }
+
+  .header {
+    align-items: flex-start;
+    gap: 1rem;
+  }
+
+  .nav {
+    gap: 0.625rem 1rem;
+  }
+
+  .signupLink {
+    padding: 0.25rem 0.75rem;
+  }
+
+  .hero {
+    padding: 4rem 0 5rem;
+  }
+
+  .lede {
+    font-size: 1rem;
+  }
+
+  .footerContent {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
