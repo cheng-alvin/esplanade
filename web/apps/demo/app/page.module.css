@@ -1,15 +1,11 @@
 .page {
-  width: min(72rem, calc(100% - 3rem));
+  width: min(64rem, calc(100% - 3rem));
   margin: 0 auto;
-  padding: 4rem 0 6rem;
+  padding: 5rem 0 7rem;
 }
 
 .intro {
   max-width: 46rem;
-}
-
-.kitTag {
-  align-self: flex-start;
 }
 
 .wrap {
@@ -20,30 +16,23 @@
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
-  gap: 1rem;
+  gap: 1.5rem;
   align-items: start;
 }
 
-.choice {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  cursor: pointer;
+.formCard {
+  grid-column: 1 / -1;
 }
 
-.spinnerStatus {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.progress {
-  width: 100%;
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 1rem;
 }
 
 @media (max-width: 40rem) {
   .page {
-    width: min(72rem, calc(100% - 2rem));
-    padding: 2rem 0 4rem;
+    width: min(64rem, calc(100% - 2rem));
+    padding: 3rem 0 5rem;
   }
 }

@@ -3,10 +3,11 @@ import type { ReactNode } from "react";
 
 import "@esplanade/ui/tokens.css";
 import "@esplanade/ui/reset.css";
+import "@esplanade/ui/prose.css";
 
 export const metadata: Metadata = {
   title: "Esplanade UI kit demo",
-  description: "An interactive showcase of every component in the Esplanade UI kit.",
+  description: "A showcase of Esplanade's eight UI components and Markdown prose styles.",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

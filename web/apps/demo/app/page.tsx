@@ -1,237 +1,220 @@
 import {
-  Block,
   Button,
   Card,
-  EmptyState,
+  Field,
   Heading,
   Link,
-  Navigation,
-  Progress,
-  Row,
-  Separator,
-  Spinner,
   Stack,
-  Status,
-  Tag,
   Text,
-  VisuallyHidden,
+  TextInput,
 } from "@esplanade/ui";
 
-import { ControlsExample, DialogExample, FormExamples, MenuExample } from "./examples";
 import styles from "./page.module.css";
 
 export default function Page() {
   return (
     <main className={styles.page}>
       <Stack gap="xl">
-        <Stack gap="md" className={styles.intro}>
-          <Tag className={styles.kitTag}>@esplanade/ui</Tag>
-          <Heading level={1}>Esplanade UI kit</Heading>
-          <Text>
-            A working reference for all 28 components, built with the same flat, monochrome
-            primitives used by Esplanade web apps.
-          </Text>
-          <Text variant="muted">
-            Controls are interactive. Light, dark, reduced-motion, and forced-color preferences
-            come from the shared global styles.
-          </Text>
-        </Stack>
+        <header className={styles.intro}>
+          <Stack gap="md">
+            <Text variant="mono">@esplanade/ui</Text>
+            <Heading level={1}>A focused UI kit for the web</Heading>
+            <Text>
+              Eight monochrome components for landing pages, built on native elements and the
+              platform&apos;s own font stack.
+            </Text>
+            <Text variant="muted">
+              Explore the <Link href="#components">components</Link> or see how rendered Markdown
+              looks with the <Link href="#prose">prose stylesheet</Link>.
+            </Text>
+          </Stack>
+        </header>
 
-        <Separator />
-
-        <section id="typography">
+        <section id="components" aria-labelledby="components-title">
           <Stack gap="lg">
-            <Stack direction="row" gap="sm" className={styles.wrap}>
-              <Heading level={2}>Typography & layout</Heading>
-              <Tag>8 components</Tag>
-            </Stack>
+            <Heading level={2} id="components-title">
+              Components
+            </Heading>
 
             <div className={styles.grid}>
               <Card>
                 <Stack gap="md">
-                  <Heading level={3}>Card, Heading, Text & Link</Heading>
-                  <Heading level={4}>Heading level 4</Heading>
-                  <Heading level={5}>Heading level 5</Heading>
-                  <Heading level={6}>Heading level 6</Heading>
-                  <Text>Default text provides readable body copy.</Text>
+                  <Heading level={3}>Button</Heading>
+                  <Text variant="muted">Three variants, two sizes, and a monospace option.</Text>
+                  <Stack direction="row" gap="sm" className={styles.wrap}>
+                    <Button variant="primary">Send files</Button>
+                    <Button>Choose destination</Button>
+                    <Button variant="ghost">Learn more</Button>
+                    <Button size="sm" mono>
+                      Small mono
+                    </Button>
+                    <Button disabled>Unavailable</Button>
+                  </Stack>
+                </Stack>
+              </Card>
+
+              <Card>
+                <Stack gap="md">
+                  <Heading level={3}>Heading, Text &amp; Link</Heading>
+                  <Heading level={4}>Heading four</Heading>
+                  <Heading level={5}>Heading five</Heading>
+                  <Heading level={6}>Heading six</Heading>
+                  <Text>Body copy uses the native font at a comfortable reading size.</Text>
                   <Text variant="muted">Muted text supports secondary information.</Text>
                   <Text variant="mono">Monospace text suits technical values.</Text>
                   <Text>
-                    Jump to the <Link href="#controls">controls section</Link>.
+                    Read the <Link href="#prose">prose typography example</Link>.
                   </Text>
                 </Stack>
               </Card>
 
-              <Block>
-                <Stack gap="sm">
-                  <Heading level={3}>Block</Heading>
-                  <Text>A compact bordered container for grouped content.</Text>
-                </Stack>
-              </Block>
-
               <Card>
                 <Stack gap="md">
-                  <Heading level={3}>Stack</Heading>
+                  <Heading level={3}>Card &amp; Stack</Heading>
+                  <Text>
+                    Cards group related content. Stacks arrange it vertically or horizontally with
+                    consistent gaps.
+                  </Text>
                   <Stack direction="row" gap="sm" className={styles.wrap}>
-                    <Tag>Horizontal</Tag>
-                    <Tag>Small gap</Tag>
-                    <Tag>Wrapping</Tag>
+                    <Button size="sm">Horizontal</Button>
+                    <Button size="sm" variant="ghost">
+                      Wrapping
+                    </Button>
                   </Stack>
                   <Stack gap="xs">
                     <Text>Vertical stack</Text>
-                    <Text variant="muted">Extra-small gap</Text>
+                    <Text variant="muted">Extra-small spacing</Text>
                   </Stack>
                 </Stack>
               </Card>
 
-              <Card>
-                <Stack gap="md">
-                  <Heading level={3}>Row</Heading>
-                  <Stack gap="xs">
-                    <Row>Static content row</Row>
-                    <Row as="a" href="#forms">
-                      Linked row
-                    </Row>
-                    <Row as="button" disabled>
-                      Disabled button row
-                    </Row>
+              <Card className={styles.formCard}>
+                <Stack gap="lg">
+                  <Stack gap="sm">
+                    <Heading level={3}>Field &amp; TextInput</Heading>
+                    <Text variant="muted">
+                      Fields connect labels, hints, and errors to their native inputs.
+                    </Text>
                   </Stack>
+                  <div className={styles.fields}>
+                    <Field label="Device name" hint="Visible to your other devices.">
+                      <TextInput name="device-name" defaultValue="Studio Mac" autoComplete="off" />
+                    </Field>
+                    <Field label="Recipient email" error="Enter an email address.">
+                      <TextInput
+                        type="email"
+                        name="email"
+                        placeholder="name@example.com"
+                        autoComplete="email"
+                        required
+                      />
+                    </Field>
+                  </div>
                 </Stack>
               </Card>
             </div>
-
-            <Stack gap="sm">
-              <Text>Separator</Text>
-              <Separator />
-              <Text variant="muted">A hairline division between content.</Text>
-            </Stack>
           </Stack>
         </section>
 
-        <Separator />
-
-        <section id="controls">
+        <section id="prose" aria-labelledby="prose-title">
           <Stack gap="lg">
-            <Stack direction="row" gap="sm" className={styles.wrap}>
-              <Heading level={2}>Controls</Heading>
-              <Tag>4 components</Tag>
-            </Stack>
-            <ControlsExample />
-          </Stack>
-        </section>
-
-        <Separator />
-
-        <section id="forms">
-          <Stack gap="lg">
-            <Stack direction="row" gap="sm" className={styles.wrap}>
-              <Heading level={2}>Forms</Heading>
-              <Tag>6 components</Tag>
-            </Stack>
-            <FormExamples />
-          </Stack>
-        </section>
-
-        <Separator />
-
-        <section id="feedback">
-          <Stack gap="lg">
-            <Stack direction="row" gap="sm" className={styles.wrap}>
-              <Heading level={2}>Feedback</Heading>
-              <Tag>6 components</Tag>
+            <Stack gap="sm" className={styles.intro}>
+              <Heading level={2} id="prose-title">
+                Markdown prose
+              </Heading>
+              <Text variant="muted">
+                Import <code>@esplanade/ui/prose.css</code> and add the <code>prose</code> class to
+                a rendered Markdown container.
+              </Text>
             </Stack>
 
-            <div className={styles.grid}>
-              <Card>
-                <Stack gap="md">
-                  <Heading level={3}>Tag</Heading>
-                  <Stack direction="row" gap="sm" className={styles.wrap}>
-                    <Tag>Neutral</Tag>
-                    <Tag tone="success">Success</Tag>
-                    <Tag tone="warning">Warning</Tag>
-                    <Tag tone="danger">Danger</Tag>
-                  </Stack>
-                </Stack>
-              </Card>
+            <Card>
+              <div className="prose">
+                <h1>Heading one</h1>
+                <h2>Heading two</h2>
+                <h3>Heading three</h3>
+                <h4>Heading four</h4>
+                <h5>Heading five</h5>
+                <h6>Heading six</h6>
 
-              <Card>
-                <Stack gap="md">
-                  <Heading level={3}>Status</Heading>
-                  <Stack direction="row" gap="sm" className={styles.wrap}>
-                    <Status>Neutral</Status>
-                    <Status tone="success">Connected</Status>
-                    <Status tone="warning">Waiting</Status>
-                    <Status tone="danger">Offline</Status>
-                  </Stack>
-                </Stack>
-              </Card>
+                <p>
+                  Paragraphs use a comfortable measure and rhythm. They can include an{" "}
+                  <a href="#components">underlined link</a>, <strong>strong text</strong>,{" "}
+                  <b>bold text</b>, <em>emphasized text</em>, and <i>italic text</i>.
+                </p>
+                <p>
+                  Editorial markup includes <del>deleted text</del>, <s>struck text</s>,{" "}
+                  <ins>inserted text</ins>, <mark>marked text</mark>, and{" "}
+                  <small>small print</small>. Chemical formulas use H<sub>2</sub>O, exponents use
+                  x<sup>2</sup>, and <abbr title="HyperText Markup Language">HTML</abbr> can expose
+                  an expanded abbreviation.
+                </p>
+                <p>
+                  Inline <code>const device = &quot;Studio Mac&quot;;</code> stays compact, while{" "}
+                  <kbd>⌘</kbd> <kbd>K</kbd> marks keyboard input.
+                  <br />
+                  A forced line break starts this line without opening another paragraph.
+                </p>
 
-              <Card>
-                <Stack gap="md">
-                  <Heading level={3}>Progress</Heading>
-                  <Stack gap="xs">
-                    <Text id="photo-transfer-progress">Copying photos — 6 of 10</Text>
-                    <Progress
-                      className={styles.progress}
-                      aria-labelledby="photo-transfer-progress"
-                      value={6}
-                      max={10}
-                    />
-                  </Stack>
-                </Stack>
-              </Card>
+                <ul>
+                  <li>
+                    An unordered item
+                    <ul>
+                      <li>A nested unordered item</li>
+                    </ul>
+                  </li>
+                  <li>
+                    <input type="checkbox" defaultChecked disabled aria-label="Completed task" />{" "}
+                    A completed task
+                  </li>
+                  <li>
+                    <input type="checkbox" disabled aria-label="Remaining task" /> A remaining task
+                  </li>
+                </ul>
 
-              <Card>
-                <Stack gap="md">
-                  <Heading level={3}>Spinner & VisuallyHidden</Heading>
-                  <span role="status" className={styles.spinnerStatus}>
-                    <Spinner />
-                    <VisuallyHidden>Loading nearby devices</VisuallyHidden>
-                    <span aria-hidden="true">Loading nearby devices</span>
-                  </span>
-                  <Text variant="muted">
-                    The visible label is decorative; VisuallyHidden supplies the status name.
-                  </Text>
-                </Stack>
-              </Card>
-            </div>
+                <ol>
+                  <li>
+                    The first ordered item
+                    <ol>
+                      <li>A nested ordered item</li>
+                    </ol>
+                  </li>
+                  <li>The second ordered item</li>
+                </ol>
 
-            <EmptyState
-              title="No devices found"
-              description="Pair a nearby device to start sharing files and clipboard content."
-              action={<Button>Pair a device</Button>}
-            />
-          </Stack>
-        </section>
+                <blockquote>
+                  <p>
+                    Blockquotes use muted text and a subtle border for quotations or supporting
+                    context.
+                  </p>
+                </blockquote>
 
-        <Separator />
+                <pre>
+                  <code>{`import { Button } from "@esplanade/ui";
 
-        <section id="overlay-navigation">
-          <Stack gap="lg">
-            <Stack direction="row" gap="sm" className={styles.wrap}>
-              <Heading level={2}>Overlay & navigation</Heading>
-              <Tag>4 components</Tag>
-            </Stack>
+export const sendButton = <Button variant="primary">Send</Button>;`}</code>
+                </pre>
 
-            <div className={styles.grid}>
-              <DialogExample />
-              <MenuExample />
-              <Card>
-                <Stack gap="md">
-                  <Heading level={3}>Navigation</Heading>
-                  <Navigation
-                    aria-label="Demo sections"
-                    current="#forms"
-                    items={[
-                      { href: "#typography", label: "Typography & layout" },
-                      { href: "#controls", label: "Controls" },
-                      { href: "#forms", label: "Forms" },
-                      { href: "#feedback", label: "Feedback" },
-                    ]}
-                  />
-                </Stack>
-              </Card>
-            </div>
+                <hr />
+
+                <figure>
+                  <img src="/prose-image.svg" alt="Abstract monochrome mountains" />
+                  <figcaption>Images and captions share the prose rhythm.</figcaption>
+                </figure>
+
+                <details>
+                  <summary>Additional details</summary>
+                  <p>Disclosure content remains readable and uses the same spacing tokens.</p>
+                </details>
+
+                <dl>
+                  <dt>Local-first</dt>
+                  <dd>Devices communicate directly whenever possible.</dd>
+                  <dt>Native</dt>
+                  <dd>Platform elements and fonts provide familiar behavior.</dd>
+                </dl>
+              </div>
+            </Card>
           </Stack>
         </section>
       </Stack>

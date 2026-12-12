@@ -1,8 +1,5 @@
 .link {
-  color: var(--color-blue);
-  text-decoration: none;
-}
-
-.link:hover {
+  color: inherit;
   text-decoration: underline;
+  text-underline-offset: 0.2em;
 }
