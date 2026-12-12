@@ -198,6 +198,9 @@ func prepareAuthMethod(method AuthMethod, now time.Time) error {
 		google.Key = GoogleAuthMethodKey(google.Subject)
 	}
 
+	// TODO Update these fields will be handled by the 
+	// MonoDB package in the future once this merge is done.
+	
 	common := method.Common()
 	common.Method = method.Kind()
 	if common.ID.IsZero() {
