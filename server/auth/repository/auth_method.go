@@ -7,18 +7,18 @@ import (
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-// AuthMethodKind is the discriminator stored on every auth method entry.
-type AuthMethodKind string
+// AuthMethodType is the discriminator stored on every auth method entry.
+type AuthMethodType string
 
 const (
-	AuthMethodPassword AuthMethodKind = "password"
-	AuthMethodGoogle   AuthMethodKind = "google"
+	AuthMethodPassword AuthMethodType = "password"
+	AuthMethodGoogle   AuthMethodType = "google"
 )
 
 // AuthMethodCommon holds the fields shared by every auth method entry.
 type AuthMethodCommon struct {
 	ID         bson.ObjectID  `bson:"id" json:"id"`
-	Method     AuthMethodKind `bson:"method" json:"method"`
+	Method     AuthMethodType `bson:"method" json:"method"`
 	Key        string         `bson:"key,omitempty" json:"key,omitempty"`
 	Verified   bool           `bson:"verified" json:"verified"`
 	CreatedAt  time.Time      `bson:"created_at" json:"created_at"`
@@ -27,7 +27,7 @@ type AuthMethodCommon struct {
 
 // AuthMethod is a single authentication method payload.
 type AuthMethod interface {
-	Kind() AuthMethodKind
+	Type() AuthMethodType
 	Common() *AuthMethodCommon
 }
 
@@ -48,7 +48,7 @@ type PasswordMethod struct {
 	VerificationToken *EmailVerificationToken `bson:"verification_token,omitempty" json:"-"`
 }
 
-func (m *PasswordMethod) Kind() AuthMethodKind      { return AuthMethodPassword }
+func (m *PasswordMethod) Type() AuthMethodType      { return AuthMethodPassword }
 func (m *PasswordMethod) Common() *AuthMethodCommon { return &m.AuthMethodCommon }
 
 // GoogleMethod is the Google sign-in method. Its key is derived from Subject,
@@ -60,7 +60,7 @@ type GoogleMethod struct {
 	Picture          *string `bson:"picture,omitempty" json:"picture,omitempty"`
 }
 
-func (m *GoogleMethod) Kind() AuthMethodKind      { return AuthMethodGoogle }
+func (m *GoogleMethod) Type() AuthMethodType      { return AuthMethodGoogle }
 func (m *GoogleMethod) Common() *AuthMethodCommon { return &m.AuthMethodCommon }
 
 // UnknownMethod preserves an entry whose discriminator this binary does not
@@ -70,7 +70,7 @@ type UnknownMethod struct {
 	raw              bson.Raw
 }
 
-func (m *UnknownMethod) Kind() AuthMethodKind      { return m.Method }
+func (m *UnknownMethod) Type() AuthMethodType      { return m.Method }
 func (m *UnknownMethod) Common() *AuthMethodCommon { return &m.AuthMethodCommon }
 
 func (m *UnknownMethod) UnmarshalBSON(data []byte) error {
@@ -107,7 +107,7 @@ func (e AuthMethodBSON) MarshalBSON() ([]byte, error) {
 	if common == nil {
 		return nil, fmt.Errorf("repository: auth method has no common fields")
 	}
-	common.Method = e.AuthMethod.Kind()
+	common.Method = e.AuthMethod.Type()
 	return bson.Marshal(e.AuthMethod)
 }
 
@@ -119,7 +119,7 @@ func (e *AuthMethodBSON) UnmarshalBSON(data []byte) error {
 		return fmt.Errorf("repository: auth method discriminator is not valid")
 	}
 
-	constructor, ok := authMethodRegistry[AuthMethodKind(kind)]
+	constructor, ok := authMethodRegistry[AuthMethodType(kind)]
 	if !ok {
 		unknown := &UnknownMethod{}
 		if err := bson.Unmarshal(data, unknown); err != nil {
@@ -137,7 +137,7 @@ func (e *AuthMethodBSON) UnmarshalBSON(data []byte) error {
 	return nil
 }
 
-var authMethodRegistry = map[AuthMethodKind]func() AuthMethod{
+var authMethodRegistry = map[AuthMethodType]func() AuthMethod{
 	AuthMethodPassword: func() AuthMethod { return &PasswordMethod{} },
 	AuthMethodGoogle:   func() AuthMethod { return &GoogleMethod{} },
 }
@@ -148,7 +148,7 @@ func GoogleAuthMethodKey(subject string) string {
 	return string(AuthMethodGoogle) + ":" + subject
 }
 
-func singletonAuthMethod(kind AuthMethodKind) bool {
+func singletonAuthMethod(kind AuthMethodType) bool {
 	switch kind {
 	case AuthMethodPassword, AuthMethodGoogle:
 		return true
@@ -180,7 +180,7 @@ func prepareAuthMethod(method AuthMethod, now time.Time) error {
 	// MonoDB package in the future once this merge is done.
 
 	common := method.Common()
-	common.Method = method.Kind()
+	common.Method = method.Type()
 	if common.ID.IsZero() {
 		common.ID = bson.NewObjectID()
 	}

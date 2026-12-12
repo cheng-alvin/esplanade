@@ -135,7 +135,7 @@ func (r *UserRepository) LinkAuthMethod(ctx context.Context, userID string, meth
 
 	filter := bson.M{"_id": oid}
 	guards := make([]bson.M, 0, 2)
-	kind := method.Kind()
+	kind := method.Type()
 	if singletonAuthMethod(kind) {
 		guards = append(guards, bson.M{
 			"auth_methods": bson.M{"$elemMatch": bson.M{"method": kind}},
