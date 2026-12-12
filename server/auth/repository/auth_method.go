@@ -148,28 +148,6 @@ func GoogleAuthMethodKey(subject string) string {
 	return string(AuthMethodGoogle) + ":" + subject
 }
 
-// FirstAuthMethod returns the first entry of type T, if the user has one.
-func FirstAuthMethod[T AuthMethod](methods []AuthMethodBSON) (T, bool) {
-	var zero T
-	for _, entry := range methods {
-		if method, ok := entry.AuthMethod.(T); ok {
-			return method, true
-		}
-	}
-	return zero, false
-}
-
-// AllAuthMethods returns every entry of type T.
-func AllAuthMethods[T AuthMethod](methods []AuthMethodBSON) []T {
-	matches := make([]T, 0)
-	for _, entry := range methods {
-		if method, ok := entry.AuthMethod.(T); ok {
-			matches = append(matches, method)
-		}
-	}
-	return matches
-}
-
 func singletonAuthMethod(kind AuthMethodKind) bool {
 	switch kind {
 	case AuthMethodPassword, AuthMethodGoogle:
@@ -198,9 +176,9 @@ func prepareAuthMethod(method AuthMethod, now time.Time) error {
 		google.Key = GoogleAuthMethodKey(google.Subject)
 	}
 
-	// TODO Update these fields will be handled by the 
+	// TODO Update these fields will be handled by the
 	// MonoDB package in the future once this merge is done.
-	
+
 	common := method.Common()
 	common.Method = method.Kind()
 	if common.ID.IsZero() {
