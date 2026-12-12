@@ -1,0 +1,42 @@
+.textarea {
+  display: block;
+  width: 100%;
+  min-height: 6rem;
+  padding: 0.5rem 0.875rem;
+  border: 0;
+  border-radius: var(--radius-control);
+  corner-shape: squircle;
+  background: var(--color-control);
+  color: var(--color-text);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  resize: vertical;
+  transition: background 120ms ease;
+}
+
+.textarea::placeholder {
+  color: var(--color-text-muted);
+}
+
+.textarea:hover:not(:disabled) {
+  background: var(--color-control-hover);
+}
+
+.textarea:-webkit-autofill,
+.textarea:-webkit-autofill:hover,
+.textarea:-webkit-autofill:focus {
+  -webkit-box-shadow: 0 0 0 1000px var(--color-control) inset;
+  -webkit-text-fill-color: var(--color-text);
+}
+
+.textarea:disabled {
+  color: var(--color-text-muted);
+  -webkit-text-fill-color: var(--color-text-muted);
+  cursor: default;
+}
+
+@media (forced-colors: active) {
+  .textarea {
+    border: 1px solid CanvasText;
+  }
+}

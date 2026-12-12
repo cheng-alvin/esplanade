@@ -1,8 +1,8 @@
 # @esplanade/ui
 
-A focused React UI kit for Esplanade landing pages: eight monochrome components,
-native elements, hairline borders, and a light-only token set. Component styles use CSS
-Modules; tokens, the reset, and prose typography are global CSS.
+A focused React UI kit for Esplanade landing pages: a compact monochrome component set,
+native elements, softly filled controls, and a light-only token set. Component styles use
+CSS Modules; tokens, the reset, and prose typography are global CSS.
 
 ## Global styles
 
@@ -14,11 +14,11 @@ import "@esplanade/ui/reset.css";
 import "@esplanade/ui/prose.css";
 ```
 
-`tokens.css` provides white surfaces, near-black text, muted gray text, light borders
-and hover fills, pill and card radii, and a danger color reserved for `Field` errors.
-The theme is light-only, with monochrome text selection and forced-color overrides.
-`reset.css` supplies the body typography, text-color focus outlines, and reduced-motion
-behavior.
+`tokens.css` provides white surfaces, near-black and muted gray text, light borders,
+gray control and hover fills, control and card radii, and a danger color reserved for
+`Field` errors. The theme is light-only, with monochrome text selection and
+forced-color overrides. `reset.css` supplies the body typography, text-color focus
+outlines, and reduced-motion behavior.
 
 There are no packaged fonts or font downloads. `--font-sans` uses this native stack:
 
@@ -35,11 +35,22 @@ Body copy is 1rem with 1.5 line-height.
 All components accept their native element attributes and `className` unless noted
 otherwise. Import components and their TypeScript prop types from `@esplanade/ui`.
 
+`TextInput`, `TextArea`, `Select`, and `PasswordInput` share a `#F4F4F4` fill, no resting
+border or outline, and 12px squircle corners. Entered values are dark, while placeholders
+and the default select text are muted. `Select` adds a subtle right-aligned chevron.
+Keyboard `:focus-visible` retains a visible text-color outline, and forced-colors mode
+restores a system-color border.
+
+`corner-shape: squircle` is progressive: Chromium renders a true squircle, while Safari
+and Firefox fall back to the rounded corners supplied by `border-radius`.
+
 ### `Button`
 
 `variant` is `secondary` by default, with `primary` and `ghost` alternatives. `size` is
 `md` or `sm`, and `mono` renders technical labels in the monospace face. Buttons default
-to `type="button"`. Primary actions use a solid text-color fill, never an accent color.
+to `type="button"`. All variants are borderless with squircle corners. Primary actions
+use a solid text-color fill, secondary actions use the gray control surface, and ghost
+actions are transparent at rest with a gray hover fill.
 
 ### `Card`
 
@@ -60,6 +71,20 @@ attributes while preserving a consumer-provided control `id`.
 
 A native anchor that inherits the surrounding text color and uses an offset underline.
 
+### `PasswordInput`
+
+A native password input with the shared control surface and a right-aligned Show/Hide
+toggle. The toggle switches between `password` and `text` input types and exposes its
+state with `aria-pressed`. Other native input attributes and `ref` are forwarded to the
+input; `type` is intentionally omitted from the props.
+
+### `Select`
+
+A native select with the shared control surface and a subtle right-aligned chevron. The
+optional `placeholder` renders a hidden, disabled empty option and selects it by default
+for uncontrolled usage without a `defaultValue`. Its text is muted while selected.
+Controlled `value`, `defaultValue`, native options, and `ref` remain supported.
+
 ### `Stack`
 
 A flex container with `direction` (`column` by default, or `row`) and `gap` (`xs`, `sm`,
@@ -70,10 +95,17 @@ A flex container with `direction` (`column` by default, or `row`) and `gap` (`xs
 A paragraph with `default`, `muted`, or `mono` variants. Body copy uses 1rem type and
 1.5 line-height; the mono variant retains a slightly smaller technical size.
 
+### `TextArea`
+
+A full-width native textarea with the shared control surface. It defaults to `rows={4}`,
+allows the native `rows` value to be overridden, and supports vertical resizing with a
+minimum height.
+
 ### `TextInput`
 
-A full-width native input with a pill radius, hairline border, and raised-surface
-background. Placeholder and disabled text use the muted color.
+A full-width native input supporting every native `type`, with the shared control
+surface. Placeholder and disabled text are muted, entered values are dark, and WebKit
+autofill retains the gray fill and dark text.
 
 ## Markdown prose
 
