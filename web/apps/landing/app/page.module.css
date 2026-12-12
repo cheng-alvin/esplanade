@@ -42,16 +42,25 @@
 
 .signupLink {
   padding: 0.375rem 0.875rem;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-pill);
+  border: 0;
+  border-radius: var(--radius-control);
+  corner-shape: squircle;
+  background: var(--color-control);
   color: var(--color-text);
   font-size: 0.875rem;
   line-height: 1.5;
   text-decoration: none;
+  transition: background 120ms ease;
 }
 
 .signupLink:hover {
-  background: var(--color-hover);
+  background: var(--color-control-hover);
+}
+
+@media (forced-colors: active) {
+  .signupLink {
+    border: 1px solid CanvasText;
+  }
 }
 
 .hero {

@@ -3,44 +3,42 @@
   align-items: center;
   justify-content: center;
   gap: 0.375rem;
-  padding: 0.375rem 1rem;
-  border: 1px solid transparent;
-  border-radius: var(--radius-pill);
+  padding: 0.5rem 1rem;
+  border: 0;
+  border-radius: var(--radius-control);
+  corner-shape: squircle;
   font-weight: 500;
   line-height: 1.5;
   cursor: pointer;
-  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+  transition: background 120ms ease, color 120ms ease;
 }
 
 .sm {
-  padding: 0.25rem 0.75rem;
+  padding: 0.375rem 0.75rem;
   font-size: 0.8125rem;
 }
 
 .md {
-  padding: 0.375rem 1rem;
+  padding: 0.5rem 1rem;
   font-size: 0.875rem;
 }
 
 .primary {
   background: var(--color-text);
-  border-color: var(--color-text);
   color: var(--color-surface);
 }
 
 .primary:hover:not(:disabled) {
   background: color-mix(in srgb, var(--color-text) 85%, var(--color-surface));
-  border-color: color-mix(in srgb, var(--color-text) 85%, var(--color-surface));
 }
 
 .secondary {
-  background: var(--color-surface);
-  border-color: var(--color-border);
+  background: var(--color-control);
   color: var(--color-text);
 }
 
 .secondary:hover:not(:disabled) {
-  background: var(--color-hover);
+  background: var(--color-control-hover);
 }
 
 .ghost {
@@ -49,7 +47,7 @@
 }
 
 .ghost:hover:not(:disabled) {
-  background: var(--color-hover);
+  background: var(--color-control);
 }
 
 .button:disabled {
@@ -60,4 +58,10 @@
 .mono {
   font-family: var(--font-mono);
   font-size: 0.8125rem;
+}
+
+@media (forced-colors: active) {
+  .button {
+    border: 1px solid CanvasText;
+  }
 }
