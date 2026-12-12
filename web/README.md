@@ -27,7 +27,8 @@ yarn workspace <name> <script>   # e.g. yarn workspace @esplanade/landing dev
 - New app: create `web/apps/<name>/` with its own `package.json`; it is picked up
   by the workspace globs automatically.
 - New shared module: create `web/packages/<name>/` the same way, and depend on it
-  from an app with `"@esplanade/<name>": "workspace:*"`.
+  from an app with `"@esplanade/<name>": "*"` (Yarn Classic has no `workspace:`
+  protocol).
 
 `yarn.lock` at the repository root is the single source of truth for dependency
 versions; commit it whenever `yarn install` changes it.

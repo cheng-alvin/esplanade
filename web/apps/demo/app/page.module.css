@@ -1,0 +1,38 @@
+.page {
+  width: min(64rem, calc(100% - 3rem));
+  margin: 0 auto;
+  padding: 5rem 0 7rem;
+}
+
+.intro {
+  max-width: 46rem;
+}
+
+.wrap {
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: 1.5rem;
+  align-items: start;
+}
+
+.formCard {
+  grid-column: 1 / -1;
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 1rem;
+}
+
+@media (max-width: 40rem) {
+  .page {
+    width: min(64rem, calc(100% - 2rem));
+    padding: 3rem 0 5rem;
+  }
+}

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 360" role="img" aria-labelledby="title">
+  <title id="title">Abstract monochrome mountains</title>
+  <rect width="960" height="360" rx="8" fill="#f4f4f4" />
+  <circle cx="730" cy="92" r="42" fill="#e5e5e5" />
+  <path d="M0 310 220 110l150 130 155-175 435 295H0Z" fill="#6b6b6b" />
+  <path d="m0 360 260-190 150 110 160-130 390 210H0Z" fill="#1f1f1f" />
+</svg>
