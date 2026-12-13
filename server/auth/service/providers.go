@@ -5,7 +5,6 @@ import (
 	"errors"
 	"time"
 
-	autherr "github.com/cheng-alvin/esplanade/server/auth/errors"
 	authrepo "github.com/cheng-alvin/esplanade/server/auth/repository"
 	esmongo "github.com/cheng-alvin/esplanade/server/db/mongo"
 )
@@ -45,7 +44,7 @@ func (s *AuthService) Identities(ctx context.Context, userID string) ([]Identity
 	user, err := s.users.FindByID(ctx, userID)
 	if err != nil {
 		if errors.Is(err, esmongo.ErrNotFound) {
-			return nil, autherr.ErrUserNotFound
+			return nil, ErrUserNotFound
 		}
 		return nil, err
 	}
@@ -76,14 +75,14 @@ func (s *AuthService) UnlinkProvider(ctx context.Context, userID, provider strin
 	user, err := s.users.FindByID(ctx, userID)
 	if err != nil {
 		if errors.Is(err, esmongo.ErrNotFound) {
-			return autherr.ErrUserNotFound
+			return ErrUserNotFound
 		}
 		return err
 	}
 
 	methodType, ok := providerMethodType(provider)
 	if !ok {
-		return autherr.ErrUnsupportedProvider
+		return ErrUnsupportedProvider
 	}
 
 	linked := 0
@@ -101,10 +100,10 @@ func (s *AuthService) UnlinkProvider(ctx context.Context, userID, provider strin
 		}
 	}
 	if target == nil {
-		return autherr.ErrProviderNotFound
+		return ErrProviderNotFound
 	}
 	if linked <= 1 {
-		return autherr.ErrLastAuthMethod
+		return ErrLastAuthMethod
 	}
 
 	if err := s.users.UnlinkAuthMethod(ctx, userID, target.Base().ID.Hex()); err != nil {
