@@ -33,6 +33,7 @@ func (c *AuthMethodCommon) Base() *AuthMethodCommon { return c }
 type AuthMethod interface {
 	Type() AuthMethodType
 	Base() *AuthMethodCommon
+	Validate() error
 }
 
 // EmailVerificationToken is the pending verification state of a password
@@ -54,6 +55,16 @@ type PasswordMethod struct {
 
 func (m *PasswordMethod) Type() AuthMethodType { return AuthMethodPassword }
 
+func (m *PasswordMethod) Validate() error {
+	if m == nil {
+		return fmt.Errorf("repository: nil auth method")
+	}
+	if m.Key != "" {
+		return fmt.Errorf("repository: password auth method must not have a key")
+	}
+	return nil
+}
+
 // GoogleMethod is the Google sign-in method. Its key is derived from Subject,
 // not Email, because a Google account's email can change.
 type GoogleMethod struct {
@@ -65,6 +76,16 @@ type GoogleMethod struct {
 
 func (m *GoogleMethod) Type() AuthMethodType { return AuthMethodGoogle }
 
+func (m *GoogleMethod) Validate() error {
+	if m == nil {
+		return fmt.Errorf("repository: nil auth method")
+	}
+	if m.Subject == "" {
+		return fmt.Errorf("repository: google auth method requires a subject")
+	}
+	return nil
+}
+
 // UnknownMethod preserves an entry whose discriminator this binary does not
 // recognise, so it can be written back unchanged instead of being dropped.
 type UnknownMethod struct {
@@ -73,6 +94,16 @@ type UnknownMethod struct {
 }
 
 func (m *UnknownMethod) Type() AuthMethodType { return m.Method }
+
+func (m *UnknownMethod) Validate() error {
+	if m == nil {
+		return fmt.Errorf("repository: nil auth method")
+	}
+	if len(m.raw) == 0 {
+		return fmt.Errorf("repository: unknown auth method has no raw BSON")
+	}
+	return nil
+}
 
 func (m *UnknownMethod) UnmarshalBSON(data []byte) error {
 	if err := bson.Unmarshal(data, &m.AuthMethodCommon); err != nil {
@@ -83,8 +114,8 @@ func (m *UnknownMethod) UnmarshalBSON(data []byte) error {
 }
 
 func (m *UnknownMethod) MarshalBSON() ([]byte, error) {
-	if len(m.raw) == 0 {
-		return nil, fmt.Errorf("repository: unknown auth method has no raw BSON")
+	if err := m.Validate(); err != nil {
+		return nil, err
 	}
 	return append([]byte(nil), m.raw...), nil
 }
@@ -104,11 +135,10 @@ func (e AuthMethodBSON) MarshalBSON() ([]byte, error) {
 	if e.AuthMethod == nil {
 		return nil, fmt.Errorf("repository: nil auth method")
 	}
-	common := e.AuthMethod.Base()
-	if common == nil {
-		return nil, fmt.Errorf("repository: auth method has no common fields")
+	if err := e.AuthMethod.Validate(); err != nil {
+		return nil, err
 	}
-	common.Method = e.AuthMethod.Type()
+	e.AuthMethod.Base().Method = e.AuthMethod.Type()
 	return bson.Marshal(e.AuthMethod)
 }
 
@@ -158,8 +188,8 @@ func singletonAuthMethod(kind AuthMethodType) bool {
 	}
 }
 
-// prepareAuthMethod fills in the fields the repository owns and enforces the
-// per-kind invariants that are not expressible in the array shape.
+// prepareAuthMethod validates a method and fills in the fields the repository
+// owns.
 func prepareAuthMethod(method AuthMethod, now time.Time) error {
 	if method == nil {
 		return fmt.Errorf("repository: nil auth method")
@@ -167,13 +197,11 @@ func prepareAuthMethod(method AuthMethod, now time.Time) error {
 	if _, ok := method.(*UnknownMethod); ok {
 		return nil
 	}
-	if password, ok := method.(*PasswordMethod); ok && password.Key != "" {
-		return fmt.Errorf("repository: password auth method must not have a key")
+
+	if err := method.Validate(); err != nil {
+		return err
 	}
 	if google, ok := method.(*GoogleMethod); ok {
-		if google.Subject == "" {
-			return fmt.Errorf("repository: google auth method requires a subject")
-		}
 		google.Key = GoogleAuthMethodKey(google.Subject)
 	}
 
