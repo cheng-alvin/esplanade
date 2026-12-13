@@ -4,7 +4,6 @@ import (
 	"errors"
 	"net/http"
 
-	autherr "github.com/cheng-alvin/esplanade/server/auth/errors"
 	"github.com/cheng-alvin/esplanade/server/auth/service"
 	"github.com/cheng-alvin/esplanade/server/respond"
 )
@@ -19,7 +18,7 @@ func ForgotPassword(svc *service.AuthService) http.HandlerFunc {
 
 		if err := svc.ForgotPassword(r.Context(), in.Email); err != nil {
 			switch {
-			case errors.Is(err, autherr.ErrResetNotSent):
+			case errors.Is(err, service.ErrResetNotSent):
 				// Enumeration-safe: identical response whether or not the
 				// account exists.
 			default:
@@ -40,7 +39,7 @@ func ResetPassword(svc *service.AuthService) http.HandlerFunc {
 		}
 
 		if err := svc.ResetPassword(r.Context(), in.Token, in.NewPassword); err != nil {
-			if errors.Is(err, autherr.ErrTokenInvalid) {
+			if errors.Is(err, service.ErrTokenInvalid) {
 				respond.ErrorCode(w, http.StatusBadRequest, "invalid_token", "invalid or expired token")
 				return
 			}

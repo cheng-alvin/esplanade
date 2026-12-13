@@ -8,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	autherr "github.com/cheng-alvin/esplanade/server/auth/errors"
 	emailprovider "github.com/cheng-alvin/esplanade/server/auth/providers/email"
 	authrepo "github.com/cheng-alvin/esplanade/server/auth/repository"
 	"github.com/cheng-alvin/esplanade/server/auth/token"
@@ -27,18 +26,18 @@ func (s *AuthService) ForgotPassword(ctx context.Context, email string) error {
 		return err
 	}
 	if !s.limiter.Allow("forgot:" + normalized) {
-		return autherr.ErrRateLimited
+		return ErrRateLimited
 	}
 
 	user, err := s.users.FindByEmail(ctx, normalized)
 	if err != nil {
 		if errors.Is(err, esmongo.ErrNotFound) {
-			return autherr.ErrResetNotSent
+			return ErrResetNotSent
 		}
 		return err
 	}
-	if user.EmailAuth == nil {
-		return autherr.ErrResetNotSent
+	if user.PasswordMethod() == nil {
+		return ErrResetNotSent
 	}
 
 	now := time.Now().UTC()
@@ -77,25 +76,25 @@ func (s *AuthService) ResetPassword(ctx context.Context, rawToken, newPassword s
 	reset, err := s.resetTokens.FindByTokenHash(ctx, token.Hash(rawToken))
 	if err != nil {
 		if errors.Is(err, esmongo.ErrNotFound) {
-			return autherr.ErrTokenInvalid
+			return ErrTokenInvalid
 		}
 		return err
 	}
 
 	now := time.Now().UTC()
 	if reset.UsedAt != nil || !reset.ExpiresAt.After(now) {
-		return autherr.ErrTokenInvalid
+		return ErrTokenInvalid
 	}
 
 	user, err := s.users.FindByID(ctx, reset.UserID.Hex())
 	if err != nil {
 		if errors.Is(err, esmongo.ErrNotFound) {
-			return autherr.ErrTokenInvalid
+			return ErrTokenInvalid
 		}
 		return err
 	}
-	if user.EmailAuth == nil {
-		return autherr.ErrTokenInvalid
+	if user.PasswordMethod() == nil {
+		return ErrTokenInvalid
 	}
 
 	passwordHash, err := emailprovider.HashPassword(newPassword)
@@ -108,7 +107,7 @@ func (s *AuthService) ResetPassword(ctx context.Context, rawToken, newPassword s
 		return err
 	}
 	if !ok {
-		return autherr.ErrTokenInvalid
+		return ErrTokenInvalid
 	}
 
 	if err := s.users.SetPasswordHash(ctx, user.ID().Hex(), passwordHash); err != nil {
