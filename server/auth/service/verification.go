@@ -5,7 +5,6 @@ import (
 	"errors"
 	"time"
 
-	autherr "github.com/cheng-alvin/esplanade/server/auth/errors"
 	emailprovider "github.com/cheng-alvin/esplanade/server/auth/providers/email"
 	authrepo "github.com/cheng-alvin/esplanade/server/auth/repository"
 	"github.com/cheng-alvin/esplanade/server/auth/token"
@@ -13,27 +12,27 @@ import (
 )
 
 // VerifyEmail consumes a verification token: reverse lookup by hash, explicit
-// expiry check, then a single atomic update that sets email_verified and
-// unsets the token. A consumed token no longer resolves — indistinguishable
-// from garbage (accepted tradeoff of not retaining consumed tokens).
+// expiry check, then a single atomic update that marks the password method
+// verified and unsets its token. A consumed token no longer resolves —
+// indistinguishable from garbage (accepted tradeoff of not retaining consumed
+// tokens).
 func (s *AuthService) VerifyEmail(ctx context.Context, rawToken string) error {
 	user, err := s.users.FindByVerificationTokenHash(ctx, token.Hash(rawToken))
 	if err != nil {
 		if errors.Is(err, esmongo.ErrNotFound) {
-			return autherr.ErrTokenInvalid
+			return ErrTokenInvalid
 		}
 		return err
 	}
 
-	if user.EmailAuth == nil {
-		return autherr.ErrUnsupportedProvider
+	method := user.PasswordMethod()
+	if method == nil {
+		return ErrUnsupportedProvider
 	}
 
-	token := user.EmailAuth.VerificationToken
-	token_expired := !token.ExpiresAt.After(time.Now().UTC())
-
-	if token == nil || token_expired {
-		return autherr.ErrTokenInvalid
+	verification := method.VerificationToken
+	if verification == nil || !verification.ExpiresAt.After(time.Now().UTC()) {
+		return ErrTokenInvalid
 	}
 
 	return s.users.MarkEmailVerified(ctx, user.ID().Hex())
@@ -66,20 +65,21 @@ func (s *AuthService) ResendVerification(ctx context.Context, userID, email stri
 		user, err = s.users.FindByEmail(ctx, normalized)
 		if err != nil {
 			if errors.Is(err, esmongo.ErrNotFound) {
-				return autherr.ErrUserNotFound
+				return ErrUserNotFound
 			}
 			return err
 		}
 	}
 
-	if user.EmailAuth == nil || user.EmailAuth.EmailVerified {
+	method := user.PasswordMethod()
+	if method == nil || method.Verified {
 		if authenticated {
-			return autherr.ErrEmailAlreadyVerified
+			return ErrEmailAlreadyVerified
 		}
-		return autherr.ErrProviderNotFound
+		return ErrProviderNotFound
 	}
 	if !s.limiter.Allow("resend:" + user.Email) {
-		return autherr.ErrRateLimited
+		return ErrRateLimited
 	}
 	return s.issueVerification(ctx, user, now)
 }
