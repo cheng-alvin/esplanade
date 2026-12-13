@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"strings"
 
-	autherr "github.com/cheng-alvin/esplanade/server/auth/errors"
 	"github.com/cheng-alvin/esplanade/server/auth/jwt"
 	authrepo "github.com/cheng-alvin/esplanade/server/auth/repository"
 	"github.com/cheng-alvin/esplanade/server/ctxkey"
@@ -78,7 +77,7 @@ func RequireVerifiedEmail(users UserFetcher) func(http.Handler) http.Handler {
 				return
 			}
 
-			if user.GoogleAuth == nil && (user.EmailAuth == nil || !user.EmailAuth.EmailVerified) {
+			if !user.HasVerifiedAuthMethod() {
 				respond.ErrorCode(w, http.StatusForbidden, "email_not_verified", "email verification required")
 				return
 			}
@@ -110,10 +109,7 @@ func bearerClaims(r *http.Request, verifier *jwt.Verifier) (*jwt.Claims, int, st
 	}
 
 	claims, err := verifier.Verify(fields[1])
-	switch {
-	case errors.Is(err, autherr.ErrTokenExpired):
-		return nil, http.StatusUnauthorized, "token_expired", "token expired"
-	case err != nil:
+	if err != nil {
 		return nil, http.StatusUnauthorized, "invalid_token", "invalid token"
 	}
 	return claims, 0, "", ""
