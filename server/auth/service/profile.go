@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 
-	autherr "github.com/cheng-alvin/esplanade/server/auth/errors"
 	esmongo "github.com/cheng-alvin/esplanade/server/db/mongo"
 )
 
@@ -14,7 +13,7 @@ func (s *AuthService) Me(ctx context.Context, userID string) (*Profile, error) {
 	user, err := s.users.FindByID(ctx, userID)
 	if err != nil {
 		if errors.Is(err, esmongo.ErrNotFound) {
-			return nil, autherr.ErrUserNotFound
+			return nil, ErrUserNotFound
 		}
 		return nil, err
 	}
@@ -24,8 +23,7 @@ func (s *AuthService) Me(ctx context.Context, userID string) (*Profile, error) {
 		Email:         user.Email,
 		DisplayName:   user.DisplayName,
 		AvatarURL:     user.AvatarURL,
-		Status:        user.Status,
-		EmailVerified: user.GoogleAuth != nil || (user.EmailAuth != nil && user.EmailAuth.EmailVerified),
+		EmailVerified: user.HasVerifiedAuthMethod(),
 		CreatedAt:     user.CreatedAt,
 	}, nil
 }

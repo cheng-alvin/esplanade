@@ -35,7 +35,6 @@ type Profile struct {
 	Email         string    `json:"email"`
 	DisplayName   string    `json:"display_name"`
 	AvatarURL     *string   `json:"avatar_url"`
-	Status        string    `json:"status"`
 	EmailVerified bool      `json:"email_verified"`
 	CreatedAt     time.Time `json:"created_at"`
 }
