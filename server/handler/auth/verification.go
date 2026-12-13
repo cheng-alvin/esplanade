@@ -5,7 +5,6 @@ import (
 	"errors"
 	"net/http"
 
-	autherr "github.com/cheng-alvin/esplanade/server/auth/errors"
 	authmw "github.com/cheng-alvin/esplanade/server/auth/middleware"
 	"github.com/cheng-alvin/esplanade/server/auth/service"
 	"github.com/cheng-alvin/esplanade/server/respond"
@@ -17,7 +16,7 @@ func VerifyEmail(svc *service.AuthService) http.HandlerFunc {
 		rawToken := r.URL.Query().Get("token")
 
 		if err := svc.VerifyEmail(r.Context(), rawToken); err != nil {
-			if errors.Is(err, autherr.ErrTokenInvalid) {
+			if errors.Is(err, service.ErrTokenInvalid) {
 				respond.ErrorCode(w, http.StatusBadRequest, "invalid_token", "invalid or expired token")
 				return
 			}
