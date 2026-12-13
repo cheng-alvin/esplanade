@@ -47,6 +47,40 @@ func (u *User) ID() bson.ObjectID        { return u.ObjectID }
 func (u *User) SetCreatedAt(t time.Time) { u.CreatedAt = t }
 func (u *User) SetUpdatedAt(t time.Time) { u.UpdatedAt = t }
 
+func (u *User) PasswordMethod() *PasswordMethod {
+	for _, entry := range u.AuthMethods {
+		if method, ok := entry.AuthMethod.(*PasswordMethod); ok {
+			return method
+		}
+	}
+	return nil
+}
+
+func (u *User) GoogleMethod() *GoogleMethod {
+	for _, entry := range u.AuthMethods {
+		if method, ok := entry.AuthMethod.(*GoogleMethod); ok {
+			return method
+		}
+	}
+	return nil
+}
+
+// HasVerifiedAuthMethod reports whether the user has a verified password
+// method or a linked Google method, which counts as verified.
+func (u *User) HasVerifiedAuthMethod() bool {
+	for _, entry := range u.AuthMethods {
+		switch method := entry.AuthMethod.(type) {
+		case *GoogleMethod:
+			return true
+		case *PasswordMethod:
+			if method.Base().Verified {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func (User) CollectionName() string { return UserCollection }
 
 func (User) Indexes() []mongo.IndexModel {

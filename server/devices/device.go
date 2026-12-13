@@ -4,10 +4,10 @@ package devices
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
 
-	autherr "github.com/cheng-alvin/esplanade/server/auth/errors"
 	esmongo "github.com/cheng-alvin/esplanade/server/db/mongo"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
@@ -19,6 +19,9 @@ const DeviceCollection = "devices"
 // maxIdentifierLength keeps the compound unique index key (user_id +
 // identifier) well within Mongo's 1024-byte index entry limit.
 const maxIdentifierLength = 256
+
+// ErrInvalidDeviceIdentifier indicates a device identifier failed validation.
+var ErrInvalidDeviceIdentifier = errors.New("devices: invalid device identifier")
 
 type Device struct {
 	ObjectID  bson.ObjectID `bson:"_id,omitempty"`
@@ -42,7 +45,7 @@ func (Device) Indexes() []mongo.IndexModel {
 func ValidateIdentifier(raw string) (string, error) {
 	identifier := strings.TrimSpace(raw)
 	if identifier == "" || len(identifier) > maxIdentifierLength {
-		return "", autherr.ErrInvalidDeviceIdentifier
+		return "", ErrInvalidDeviceIdentifier
 	}
 	return identifier, nil
 }
@@ -60,7 +63,7 @@ func NewStore(collection *mongo.Collection) *Store {
 // FindDevice returns the ID of the user's non-deleted device with the supplied
 // identifier. It never creates a device; an unknown identifier returns
 // esmongo.ErrNotFound. Invalid identifiers return
-// autherr.ErrInvalidDeviceIdentifier.
+// ErrInvalidDeviceIdentifier.
 func (s *Store) FindDevice(ctx context.Context, userID bson.ObjectID, identifier string) (bson.ObjectID, error) {
 	identifier, err := ValidateIdentifier(identifier)
 	if err != nil {
@@ -82,7 +85,7 @@ func (s *Store) FindDevice(ctx context.Context, userID bson.ObjectID, identifier
 
 // RegisterDevice creates a device for the user during onboarding and returns
 // its ID. A duplicate (user_id, identifier) returns esmongo.ErrConflict.
-// Invalid identifiers return autherr.ErrInvalidDeviceIdentifier.
+// Invalid identifiers return ErrInvalidDeviceIdentifier.
 func (s *Store) RegisterDevice(ctx context.Context, userID bson.ObjectID, identifier string) (bson.ObjectID, error) {
 	identifier, err := ValidateIdentifier(identifier)
 	if err != nil {

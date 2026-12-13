@@ -3,11 +3,11 @@ package google
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync"
 	"time"
 
-	autherr "github.com/cheng-alvin/esplanade/server/auth/errors"
 	"github.com/coreos/go-oidc/v3/oidc"
 )
 
@@ -15,6 +15,9 @@ const (
 	googleIssuer     = "https://accounts.google.com"
 	discoveryTimeout = 10 * time.Second
 )
+
+// ErrTokenInvalid indicates a Google ID token failed validation.
+var ErrTokenInvalid = errors.New("google: id token invalid")
 
 // Identity is the Google profile extracted from a verified ID token.
 type Identity struct {
@@ -68,15 +71,15 @@ func (v *OIDCVerifier) Verify(ctx context.Context, rawIDToken string) (*Identity
 	})
 
 	// Discovery failures are infrastructure errors, not bad credentials:
-	// they carry no autherr sentinel, so the service maps them to a 500,
-	// while the token-level failures below wrap autherr.ErrTokenInvalid.
+	// they carry no ErrTokenInvalid sentinel, so the service maps them to a 500,
+	// while the token-level failures below wrap ErrTokenInvalid.
 	if v.initErr != nil {
 		return nil, v.initErr
 	}
 
 	idToken, err := v.verifier.Verify(ctx, rawIDToken)
 	if err != nil {
-		return nil, fmt.Errorf("google: verifying id token: %w", autherr.ErrTokenInvalid)
+		return nil, fmt.Errorf("google: verifying id token: %w", ErrTokenInvalid)
 	}
 
 	var claims struct {
@@ -86,10 +89,10 @@ func (v *OIDCVerifier) Verify(ctx context.Context, rawIDToken string) (*Identity
 		Picture       string `json:"picture"`
 	}
 	if err := idToken.Claims(&claims); err != nil {
-		return nil, fmt.Errorf("google: decoding id token claims: %w", autherr.ErrTokenInvalid)
+		return nil, fmt.Errorf("google: decoding id token claims: %w", ErrTokenInvalid)
 	}
 	if idToken.Subject == "" || claims.Email == "" {
-		return nil, fmt.Errorf("google: id token missing subject or email: %w", autherr.ErrTokenInvalid)
+		return nil, fmt.Errorf("google: id token missing subject or email: %w", ErrTokenInvalid)
 	}
 
 	return &Identity{
