@@ -1,9 +1,9 @@
 package repository
 
 import (
-	"fmt"
 	"time"
 
+	"github.com/cheng-alvin/esplanade/server/auth"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
@@ -57,10 +57,10 @@ func (m *PasswordMethod) Type() AuthMethodType { return AuthMethodPassword }
 
 func (m *PasswordMethod) Validate() error {
 	if m == nil {
-		return fmt.Errorf("repository: nil auth method")
+		return auth.ErrNilAuthMethod
 	}
 	if m.Key != "" {
-		return fmt.Errorf("repository: password auth method must not have a key")
+		return auth.ErrPasswordMethodKey
 	}
 	return nil
 }
@@ -78,10 +78,10 @@ func (m *GoogleMethod) Type() AuthMethodType { return AuthMethodGoogle }
 
 func (m *GoogleMethod) Validate() error {
 	if m == nil {
-		return fmt.Errorf("repository: nil auth method")
+		return auth.ErrNilAuthMethod
 	}
 	if m.Subject == "" {
-		return fmt.Errorf("repository: google auth method requires a subject")
+		return auth.ErrGoogleSubjectRequired
 	}
 	return nil
 }
@@ -97,10 +97,10 @@ func (m *UnknownMethod) Type() AuthMethodType { return m.Method }
 
 func (m *UnknownMethod) Validate() error {
 	if m == nil {
-		return fmt.Errorf("repository: nil auth method")
+		return auth.ErrNilAuthMethod
 	}
 	if len(m.raw) == 0 {
-		return fmt.Errorf("repository: unknown auth method has no raw BSON")
+		return auth.ErrUnknownAuthMethod
 	}
 	return nil
 }
@@ -133,7 +133,7 @@ type AuthMethodBSON struct {
 
 func (e AuthMethodBSON) MarshalBSON() ([]byte, error) {
 	if e.AuthMethod == nil {
-		return nil, fmt.Errorf("repository: nil auth method")
+		return nil, auth.ErrNilAuthMethod
 	}
 	if err := e.AuthMethod.Validate(); err != nil {
 		return nil, err
@@ -147,7 +147,7 @@ func (e *AuthMethodBSON) UnmarshalBSON(data []byte) error {
 	kind, str_ok := kindValue.StringValueOK()
 
 	if !str_ok || kindValue.IsZero() {
-		return fmt.Errorf("repository: auth method discriminator is not valid")
+		return auth.ErrAuthMethodDiscriminator
 	}
 
 	constructor, ok := authMethodRegistry[AuthMethodType(kind)]
@@ -192,7 +192,7 @@ func singletonAuthMethod(kind AuthMethodType) bool {
 // owns.
 func prepareAuthMethod(method AuthMethod, now time.Time) error {
 	if method == nil {
-		return fmt.Errorf("repository: nil auth method")
+		return auth.ErrNilAuthMethod
 	}
 	if _, ok := method.(*UnknownMethod); ok {
 		return nil
