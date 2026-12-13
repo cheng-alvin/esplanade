@@ -82,6 +82,11 @@ func main() {
 	resetRepo := authrepo.NewPasswordResetRepository(esmongo.Collection(mongoDB, authrepo.PasswordResetCollection))
 	deviceStore := devices.NewStore(esmongo.Collection(mongoDB, devices.DeviceCollection))
 
+	emailSender, err := email.NewSender(cfg, logger)
+	if err != nil {
+		logger.Fatal("configuring email sender", zap.Error(err))
+	}
+
 	authService := service.New(service.Deps{
 		Config:      cfg,
 		Logger:      logger,
@@ -89,7 +94,7 @@ func main() {
 		Sessions:    sessionRepo,
 		ResetTokens: resetRepo,
 		Devices:     deviceStore,
-		Emails:      email.NewSender(cfg, logger),
+		Emails:      emailSender,
 		Google:      google.New(cfg.GoogleClientID),
 		Issuer:      jwt.NewIssuer(cfg.JWTSecret, cfg.AccessTokenTTL),
 		Limiter:     ratelimit.New(cfg.ResendLimit, cfg.ResendWindow),
