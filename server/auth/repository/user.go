@@ -141,7 +141,7 @@ func (r *UserRepository) LinkAuthMethod(ctx context.Context, userID string, meth
 			"auth_methods": bson.M{"$elemMatch": bson.M{"method": kind}},
 		})
 	}
-	if key := method.Common().Key; key != "" {
+	if key := method.Base().Key; key != "" {
 		guards = append(guards, bson.M{
 			"auth_methods": bson.M{"$elemMatch": bson.M{"key": key}},
 		})

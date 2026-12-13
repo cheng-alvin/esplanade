@@ -25,10 +25,14 @@ type AuthMethodCommon struct {
 	LastUsedAt *time.Time     `bson:"last_used_at,omitempty" json:"last_used_at,omitempty"`
 }
 
+// Base is the single shared accessor: types embedding AuthMethodCommon
+// satisfy AuthMethod through method promotion.
+func (c *AuthMethodCommon) Base() *AuthMethodCommon { return c }
+
 // AuthMethod is a single authentication method payload.
 type AuthMethod interface {
 	Type() AuthMethodType
-	Common() *AuthMethodCommon
+	Base() *AuthMethodCommon
 }
 
 // EmailVerificationToken is the pending verification state of a password
@@ -48,8 +52,7 @@ type PasswordMethod struct {
 	VerificationToken *EmailVerificationToken `bson:"verification_token,omitempty" json:"-"`
 }
 
-func (m *PasswordMethod) Type() AuthMethodType      { return AuthMethodPassword }
-func (m *PasswordMethod) Common() *AuthMethodCommon { return &m.AuthMethodCommon }
+func (m *PasswordMethod) Type() AuthMethodType { return AuthMethodPassword }
 
 // GoogleMethod is the Google sign-in method. Its key is derived from Subject,
 // not Email, because a Google account's email can change.
@@ -60,8 +63,7 @@ type GoogleMethod struct {
 	Picture          *string `bson:"picture,omitempty" json:"picture,omitempty"`
 }
 
-func (m *GoogleMethod) Type() AuthMethodType      { return AuthMethodGoogle }
-func (m *GoogleMethod) Common() *AuthMethodCommon { return &m.AuthMethodCommon }
+func (m *GoogleMethod) Type() AuthMethodType { return AuthMethodGoogle }
 
 // UnknownMethod preserves an entry whose discriminator this binary does not
 // recognise, so it can be written back unchanged instead of being dropped.
@@ -70,8 +72,7 @@ type UnknownMethod struct {
 	raw              bson.Raw
 }
 
-func (m *UnknownMethod) Type() AuthMethodType      { return m.Method }
-func (m *UnknownMethod) Common() *AuthMethodCommon { return &m.AuthMethodCommon }
+func (m *UnknownMethod) Type() AuthMethodType { return m.Method }
 
 func (m *UnknownMethod) UnmarshalBSON(data []byte) error {
 	if err := bson.Unmarshal(data, &m.AuthMethodCommon); err != nil {
@@ -103,7 +104,7 @@ func (e AuthMethodBSON) MarshalBSON() ([]byte, error) {
 	if e.AuthMethod == nil {
 		return nil, fmt.Errorf("repository: nil auth method")
 	}
-	common := e.AuthMethod.Common()
+	common := e.AuthMethod.Base()
 	if common == nil {
 		return nil, fmt.Errorf("repository: auth method has no common fields")
 	}
@@ -179,7 +180,7 @@ func prepareAuthMethod(method AuthMethod, now time.Time) error {
 	// TODO Update these fields will be handled by the
 	// MonoDB package in the future once this merge is done.
 
-	common := method.Common()
+	common := method.Base()
 	common.Method = method.Type()
 	if common.ID.IsZero() {
 		common.ID = bson.NewObjectID()
