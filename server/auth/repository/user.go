@@ -13,6 +13,15 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
+/// ------------------------------------------------------------------
+
+// TODO ensue MongoDB calls within this file is updated with new changes
+// to the repository package as seen in the recent PR (already merged)
+
+// TODO this file repository **has not** been reviewed completely
+
+/// ------------------------------------------------------------------
+
 // UserCollection is the Mongo collection holding user documents.
 const UserCollection = "users"
 
