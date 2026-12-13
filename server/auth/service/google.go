@@ -4,9 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
-	"time"
 
-	autherr "github.com/cheng-alvin/esplanade/server/auth/errors"
 	"github.com/cheng-alvin/esplanade/server/auth/providers/google"
 	authrepo "github.com/cheng-alvin/esplanade/server/auth/repository"
 	esmongo "github.com/cheng-alvin/esplanade/server/db/mongo"
@@ -26,9 +24,6 @@ func (s *AuthService) GoogleLogin(ctx context.Context, idToken, deviceIdentifier
 	user, err := s.users.FindByGoogleSubject(ctx, identity.Subject)
 	switch {
 	case err == nil:
-		if user.Status != authrepo.UserStatusActive {
-			return nil, autherr.ErrInvalidCredentials
-		}
 		return s.newSession(ctx, user, deviceIdentifier, userAgent)
 
 	case !errors.Is(err, esmongo.ErrNotFound):
@@ -36,26 +31,21 @@ func (s *AuthService) GoogleLogin(ctx context.Context, idToken, deviceIdentifier
 	}
 
 	if _, err := s.users.FindByEmail(ctx, email); err == nil {
-		return nil, autherr.ErrLinkRequired
+		return nil, ErrLinkRequired
 	} else if !errors.Is(err, esmongo.ErrNotFound) {
 		return nil, err
 	}
 
-	now := time.Now().UTC()
 	user = &authrepo.User{
 		Email:       email,
 		DisplayName: googleDisplayName(identity.Name, email),
 		AvatarURL:   picturePointer(identity.Picture),
-		Status:      authrepo.UserStatusActive,
-		GoogleAuth: &authrepo.GoogleAuthMethod{
-			AuthMethodCommon: authrepo.AuthMethodCommon{
-				Provider:  authrepo.AuthProviderGoogle,
-				CreatedAt: now,
-				UpdatedAt: now,
-			},
-			Subject: identity.Subject,
-			Email:   email,
-			Picture: picturePointer(identity.Picture),
+		AuthMethods: []authrepo.AuthMethodBSON{
+			{AuthMethod: &authrepo.GoogleMethod{
+				Subject: identity.Subject,
+				Email:   email,
+				Picture: picturePointer(identity.Picture),
+			}},
 		},
 	}
 	if err := s.users.Insert(ctx, user); err != nil {
@@ -63,13 +53,10 @@ func (s *AuthService) GoogleLogin(ctx context.Context, idToken, deviceIdentifier
 			// Re-resolve once: a concurrent sign-in or registration won the
 			// unique index between the lookup and the insert.
 			if existing, ferr := s.users.FindByGoogleSubject(ctx, identity.Subject); ferr == nil {
-				if existing.Status != authrepo.UserStatusActive {
-					return nil, autherr.ErrInvalidCredentials
-				}
 				return s.newSession(ctx, existing, deviceIdentifier, userAgent)
 			}
 			if _, ferr := s.users.FindByEmail(ctx, email); ferr == nil {
-				return nil, autherr.ErrLinkRequired
+				return nil, ErrLinkRequired
 			}
 		}
 		return nil, err
@@ -91,38 +78,32 @@ func (s *AuthService) LinkGoogle(ctx context.Context, userID, idToken string) er
 	user, err := s.users.FindByID(ctx, userID)
 	if err != nil {
 		if errors.Is(err, esmongo.ErrNotFound) {
-			return autherr.ErrUserNotFound
+			return ErrUserNotFound
 		}
 		return err
 	}
 
-	if user.GoogleAuth != nil {
-		if user.GoogleAuth.Subject == identity.Subject {
+	if existing := user.GoogleMethod(); existing != nil {
+		if existing.Subject == identity.Subject {
 			return nil
 		}
-		return autherr.ErrGoogleAlreadyLinked
+		return ErrGoogleAlreadyLinked
 	}
 
 	if _, err := s.users.FindByGoogleSubject(ctx, identity.Subject); err == nil {
-		return autherr.ErrGoogleAlreadyLinked
+		return ErrGoogleAlreadyLinked
 	} else if !errors.Is(err, esmongo.ErrNotFound) {
 		return err
 	}
 
-	now := time.Now().UTC()
-	method := &authrepo.GoogleAuthMethod{
-		AuthMethodCommon: authrepo.AuthMethodCommon{
-			Provider:  authrepo.AuthProviderGoogle,
-			CreatedAt: now,
-			UpdatedAt: now,
-		},
+	method := &authrepo.GoogleMethod{
 		Subject: identity.Subject,
 		Email:   email,
 		Picture: picturePointer(identity.Picture),
 	}
-	if err := s.users.SetGoogleAuth(ctx, user.ID().Hex(), method); err != nil {
+	if err := s.users.LinkAuthMethod(ctx, user.ID().Hex(), method); err != nil {
 		if errors.Is(err, esmongo.ErrConflict) {
-			return autherr.ErrGoogleAlreadyLinked
+			return ErrGoogleAlreadyLinked
 		}
 		return err
 	}
@@ -134,12 +115,12 @@ func (s *AuthService) LinkGoogle(ctx context.Context, userID, idToken string) er
 // unchanged so they surface as a 500 rather than a credential rejection.
 func (s *AuthService) verifyGoogle(ctx context.Context, rawIDToken string) (*google.Identity, error) {
 	if rawIDToken == "" {
-		return nil, autherr.ErrInvalidGoogleToken
+		return nil, ErrInvalidGoogleToken
 	}
 	identity, err := s.google.Verify(ctx, rawIDToken)
 	if err != nil {
-		if errors.Is(err, autherr.ErrTokenInvalid) {
-			return nil, autherr.ErrInvalidGoogleToken
+		if errors.Is(err, google.ErrTokenInvalid) {
+			return nil, ErrInvalidGoogleToken
 		}
 		return nil, err
 	}
