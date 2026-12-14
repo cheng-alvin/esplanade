@@ -23,47 +23,26 @@ manually).
 
 ## 2. Adopted decisions
 
-<<<<<<< HEAD
 | ID  | Decision                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | D1  | **HS256** access tokens. Secret supplied via `ESPLANADE_JWT_SECRET` (no default, never committed, never logged).                                                                                                                                                                                                                                                                                                                          |
 | D2  | Package layout follows existing repo conventions (§5).                                                                                                                                                                                                                                                                                                                                                                                    |
 | D3  | Branches are pushed to GitHub; stacked PRs are merged bottom-up.                                                                                                                                                                                                                                                                                                                                                                          |
 | D4  | **No tests** (`*_test.go`) and **no build/lint/test/gofmt/tidy execution** in this branch group. Write code that compiles first try.                                                                                                                                                                                                                                                                                                      |
-| D5  | New dependencies: `github.com/golang-jwt/jwt/v5` v5.3.1, `github.com/coreos/go-oidc/v3` v3.21.0, `golang.org/x/crypto` (argon2), stdlib `net/smtp`. These are declared on the base branch's `go.mod`; the maintainer runs `go mod tidy` locally before building (pre-existing repo gap: stale `go.sum`).                                                                                                                                  |
+| D5  | New dependencies: `github.com/golang-jwt/jwt/v5` v5.3.1, `github.com/coreos/go-oidc/v3` v3.21.0, `github.com/alexedwards/argon2id` v1.0.0, `github.com/wneessen/go-mail` v0.8.1; branch 13 adds `github.com/go-chi/httprate` v0.16.1. These are declared in `go.mod`; the maintainer runs `go mod tidy` locally before building (pre-existing repo gap: stale `go.sum`).                                                                          |
 | D6  | Sentinel errors are declared by the package that owns the behaviour they represent — never a central errors package, and names never repeat the package (`auth.ErrInvalidCredentials`, not `AuthErrInvalidCredentials`). Authentication failures are deliberately non-specific: `auth.ErrInvalidCredentials` covers an unknown account, a wrong password, and every access-token failure (expired, malformed, tampered, wrong algorithm). |
 | R1  | **Strict** refresh-token reuse detection: replay of a rotated-out token revokes **all** of the user's sessions. No grace window.                                                                                                                                                                                                                                                                                                          |
 | R2  | A successful password reset revokes all sessions for the user.                                                                                                                                                                                                                                                                                                                                                                            |
-| R3  | Rate limiter applies to `resend-verification` and `password/forgot` only (in-memory; single-instance assumption; login limiting deferred).                                                                                                                                                                                                                                                                                                |
+| R3  | A general per-IP rate limit (default 100 req/min) applies to every route except `/healthz` and `/readyz` — login included — via global middleware (`github.com/go-chi/httprate`; branch 13 replaces the removed `server/ratelimit`). In-memory, single-instance.                                                                                                                                                                           |
 | R4  | `sessions` has **no IP field** (the original §3 `ip` mention is dropped).                                                                                                                                                                                                                                                                                                                                                                 |
 | R5  | `POST /auth/logout` accepts an optional `refresh_token` body field for exact-session deletion; without it, deletes the sessions for the `(user_id, device_id)` from the access token. Always 204 (idempotent).                                                                                                                                                                                                                            |
 | R6  | Verification state lives **only** on the `password` auth-method entry (`verified`). App-level email verification is an email/password-only concept; Google sign-in does **not** gate on Google's `email_verified` claim. `RequireVerifiedEmail` passes when the user has a `google` entry **or** the `password` entry's `verified` is `true`.                                                                                             |
 | R7  | Additional indexes: `sessions.refresh_token_hash`, `sessions.previous_token_hash` (sparse), `password_reset_tokens.token_hash`, `password_reset_tokens.user_id`, unique `devices(user_id, identifier)`.                                                                                                                                                                                                                                   |
 | R8  | `POST /auth/register` returns **409** for an existing email (registration is not enumeration-safe; only login / forgot / resend are).                                                                                                                                                                                                                                                                                                     |
-| R9  | Constants: verification-token TTL 24h; reset-token TTL 1h; resend cap 3/h; `verification_token.attempts_left` is set to 5 and is **never decremented** this sprint (no code-entry endpoint; the field is reserved for a future one).                                                                                                                                                                                                      |
-| R11 | `users` is **audited** (the data layer manages `created_at`/`updated_at` and excludes soft-deleted documents directly; soft delete is unused — `status` is the lifecycle field; `User` carries its audit fields directly). `sessions` and `password_reset_tokens` are **lightweight** (no audit fields; hard delete for logout).                                                                                                          |
+| R9  | Constants: verification-token TTL 24h; reset-token TTL 1h; `verification_token.attempts_left` is set to 5 and is **never decremented** this sprint (no code-entry endpoint; the field is reserved for a future one).                                                                                                                                                                                                                       |
+| R11 | `users` is **audited** (the data layer manages `created_at`/`updated_at` directly; no soft-delete field; `User` carries its audit fields directly). `sessions` and `password_reset_tokens` are **lightweight** (no audit fields; hard delete for logout).                                                                                                                                                                                    |
 | R12 | Login performs a dummy password verification when the account is missing or has no `password` method, equalizing response timing.                                                                                                                                                                                                                                                                                                         |
 | R13 | Authentication methods are stored as the `users.auth_methods` array of tagged entries (per `Authentication Methods Design.md`): a `method` discriminator selects the payload type through a BSON codec, invariants are enforced by each write's filter, and `auth_methods.key` carries a unique partial index.                                                                                                                            |
-=======
-| ID | Decision |
-|----|----------|
-| D1 | **HS256** access tokens. Secret supplied via `ESPLANADE_JWT_SECRET` (no default, never committed, never logged). |
-| D2 | Package layout follows existing repo conventions (§5). |
-| D3 | Branches are pushed to GitHub; stacked PRs are merged bottom-up. |
-| D4 | **No tests** (`*_test.go`) and **no build/lint/test/gofmt/tidy execution** in this branch group. Write code that compiles first try. |
-| D5 | New dependencies: `github.com/golang-jwt/jwt/v5` v5.3.1, `github.com/coreos/go-oidc/v3` v3.21.0, `golang.org/x/crypto` (argon2), stdlib `net/smtp`; branch 13 adds `github.com/go-chi/httprate` v0.16.1. These are declared in `go.mod`; the maintainer runs `go mod tidy` locally before building (pre-existing repo gap: stale `go.sum`). |
-| R1 | **Strict** refresh-token reuse detection: replay of a rotated-out token revokes **all** of the user's sessions. No grace window. |
-| R2 | A successful password reset revokes all sessions for the user. |
-| R3 | A general per-IP rate limit (default 100 req/min) applies to every route except `/healthz` and `/readyz` — login included — via global middleware (`github.com/go-chi/httprate`; branch 13 replaces the removed `server/ratelimit`). In-memory, single-instance. |
-| R4 | `sessions` has **no IP field** (the original §3 `ip` mention is dropped). |
-| R5 | `POST /auth/logout` accepts an optional `refresh_token` body field for exact-session deletion; without it, deletes the sessions for the `(user_id, device_id)` from the access token. Always 204 (idempotent). |
-| R6 | `email_verified` exists **only** on `email_auth`. App-level email verification is an email/password-only concept; Google sign-in does **not** gate on Google's `email_verified` claim. `RequireVerifiedEmail` passes when `google_auth` is set **or** `email_auth.email_verified` is `true`. |
-| R7 | Additional indexes: `sessions.refresh_token_hash`, `sessions.previous_token_hash` (sparse), `password_reset_tokens.token_hash`, `password_reset_tokens.user_id`, unique `devices(user_id, identifier)`. |
-| R8 | `POST /auth/register` returns **409** for an existing email (registration is not enumeration-safe; only login / forgot / resend are). |
-| R9 | Constants: verification-token TTL 24h; reset-token TTL 1h; `verification_token.attempts_left` is set to 5 and is **never decremented** this sprint (no code-entry endpoint; the field is reserved for a future one). |
-| R11 | `users` is **audited** (the data layer manages `created_at`/`updated_at` and excludes soft-deleted documents directly; soft delete is unused — `status` is the lifecycle field; `User` carries its audit fields directly). `sessions` and `password_reset_tokens` are **lightweight** (no audit fields; hard delete for logout). |
-| R12 | Login performs a dummy password verification when the account is missing or has no email auth, equalizing response timing. |
->>>>>>> 5e4785f (feat(ratelimit): replace hand-rolled limiter with go-chi/httprate)
 
 **PurgeAt / ExpiresAt semantics (normative):** `ExpiresAt` and `RevokedAt`/`UsedAt` are
 business-validity fields, checked explicitly on every use. `PurgeAt` is deletion-only
@@ -77,11 +56,10 @@ business-validity fields, checked explicitly on every use. `PurgeAt` is deletion
 Canonical stack order (each PR targets the branch above it in this list; the first
 targets the base):
 
-<<<<<<< HEAD
 | #   | Branch                 | Contents                                                                                                                                                                                                                               |
 | --- | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1   | `repository-write-ops` | **Closed** — the repository abstraction was removed; the batch update/delete operations are implemented as direct driver calls in the data layer (§7.1).                                                                               |
-| 2   | `foundation`           | Config additions (§6); `server/auth/errors`; `server/auth/token`; `server/auth/jwt`; `server/auth/providers/email`; `server/ratelimit`.                                                                                                |
+| 2   | `foundation`           | Config additions (§6); `server/auth/errors` (later dissolved per §7.2); `server/auth/token`; `server/auth/jwt`; `server/auth/providers/email`; `server/ratelimit` (removed by branch 13).                                              |
 | 3   | `google-verifier`      | `server/auth/providers/google`.                                                                                                                                                                                                        |
 | 4   | `device-package`       | `server/devices`; `main.go` ensures the devices indexes.                                                                                                                                                                               |
 | 5   | `data-layer`           | `server/auth/repository` (User, Session, PasswordResetToken: documents, the `auth_methods` codec, indexes, typed queries); `main.go` ensures the three auth collections' indexes. Deviates from D4: includes codec tests (design §12). |
@@ -92,23 +70,7 @@ targets the base):
 | 10  | `password-reset`       | Service + handler for `password/forgot` / `password/reset`; router routes.                                                                                                                                                             |
 | 11  | `provider-management`  | Service + handler for `identities` / `DELETE providers/{provider}`; router routes.                                                                                                                                                     |
 | 12  | `google-flows`         | Service + handler for `POST /google` / `POST /link/google`; router routes.                                                                                                                                                             |
-=======
-| # | Branch | Contents |
-|---|--------|----------|
-| 1 | `repository-write-ops` | **Closed** — the repository abstraction was removed; the batch update/delete operations are implemented as direct driver calls in the data layer (§7.1). |
-| 2 | `foundation` | Config additions (§6); `server/auth/errors`; `server/auth/token`; `server/auth/jwt`; `server/auth/providers/email`; `server/ratelimit`. |
-| 3 | `google-verifier` | `server/auth/providers/google`. |
-| 4 | `device-package` | `server/devices`; `main.go` ensures the devices indexes. |
-| 5 | `data-layer` | `server/auth/repository` (User, Session, PasswordResetToken: documents, indexes, typed queries); `main.go` ensures the three auth collections' indexes. |
-| 6 | `email-sender` | `server/email` (Sender interface, SMTP implementation, dev log sender). |
-| 7 | `service-core` | `server/auth/service`: service struct + Deps, register/login/refresh/logout/logout-all/me, session machinery. |
-| 8 | `http-layer` | `server/handler/auth` (core endpoints, DTOs, error mapping); `server/auth/middleware`; `respond.ErrorCode`; ctx key additions; `router` wiring for core routes; `main.go` assembly. |
-| 9 | `email-verification` | Service + handler for `verify-email` / `resend-verification`; router routes. |
-| 10 | `password-reset` | Service + handler for `password/forgot` / `password/reset`; router routes. |
-| 11 | `provider-management` | Service + handler for `identities` / `DELETE providers/{provider}`; router routes. |
-| 12 | `google-flows` | Service + handler for `POST /google` / `POST /link/google`; router routes. |
-| 13 | `rate-limiting` | General per-IP rate limit middleware via `go-chi/httprate`; removes `server/ratelimit` (branch 2) and the resend config. |
->>>>>>> 5e4785f (feat(ratelimit): replace hand-rolled limiter with go-chi/httprate)
+| 13  | `rate-limiting`        | General per-IP rate limit middleware via `go-chi/httprate`; removes `server/ratelimit` (branch 2) and the resend config.                                                                                                               |
 
 ## 4. Collections and documents
 
@@ -118,16 +80,16 @@ Mongo ID type is `bson.ObjectID` (mongo-driver v2 naming; the original plan's
 ### `users` — audited fields
 
 ```go
-type AuthMethodKind string
+type AuthMethodType string
 
 const (
-	AuthMethodPassword AuthMethodKind = "password"
-	AuthMethodGoogle   AuthMethodKind = "google"
+	AuthMethodPassword AuthMethodType = "password"
+	AuthMethodGoogle   AuthMethodType = "google"
 )
 
 type AuthMethodCommon struct {
 	ID         bson.ObjectID  `bson:"id"`
-	Method     AuthMethodKind `bson:"method"`
+	Method     AuthMethodType `bson:"method"`
 	Key        string         `bson:"key,omitempty"` // globally unique lookup (e.g. "google:<subject>"); password entries have none
 	Verified   bool           `bson:"verified"`
 	CreatedAt  time.Time      `bson:"created_at"`
@@ -135,8 +97,9 @@ type AuthMethodCommon struct {
 }
 
 type AuthMethod interface {
-	Kind() AuthMethodKind
-	Common() *AuthMethodCommon
+	Type() AuthMethodType
+	Base() *AuthMethodCommon
+	Validate() error
 }
 
 type EmailVerificationToken struct {
@@ -159,17 +122,16 @@ type GoogleMethod struct {
 	Picture          *string `bson:"picture,omitempty"`
 }
 
-// AuthMethodEntry wraps one AuthMethod for BSON; see §7.10.
-type AuthMethodEntry struct {
+// AuthMethodBSON wraps one AuthMethod for BSON; see §7.10.
+type AuthMethodBSON struct {
 	AuthMethod AuthMethod `bson:"-"`
 }
 
 type User struct {
-	ID          bson.ObjectID `bson:"_id"`
+	ObjectID    bson.ObjectID `bson:"_id"`
 	Email       string        `bson:"email"` // normalized lowercase; unique
 	DisplayName string        `bson:"display_name"`
 	AvatarURL   *string       `bson:"avatar_url"`
-	Status      string        `bson:"status"` // active | suspended | deleted
 
 	DeviceIDs   []string `bson:"device_ids,omitempty"`
 	DeviceCount int      `bson:"device_count"`
@@ -179,21 +141,19 @@ type User struct {
 
 	// Sign-in methods; at least one is required at any time. The method
 	// discriminator selects the payload type through the codec's registry;
-	// unrecognised kinds round-trip as UnknownMethod (design doc §6).
-	AuthMethods []AuthMethodEntry `bson:"auth_methods,omitempty"`
+	// unrecognised methods round-trip as UnknownMethod (design doc §6).
+	AuthMethods []AuthMethodBSON `bson:"auth_methods,omitempty"`
 }
 
 // User carries its audit fields directly (no shared base type).
-func (u *User) SetID(id bson.ObjectID)   { u.ID = id }
-func (u *User) ID() bson.ObjectID        { return u.ID }
+func (u *User) SetID(id bson.ObjectID)   { u.ObjectID = id }
+func (u *User) ID() bson.ObjectID        { return u.ObjectID }
 func (u *User) SetCreatedAt(t time.Time) { u.CreatedAt = t }
 func (u *User) SetUpdatedAt(t time.Time) { u.UpdatedAt = t }
 
-const (
-	UserStatusActive    = "active"
-	UserStatusSuspended = "suspended"
-	UserStatusDeleted   = "deleted"
-)
+func (u *User) PasswordMethod() *PasswordMethod
+func (u *User) GoogleMethod() *GoogleMethod
+func (u *User) HasVerifiedAuthMethod() bool
 ```
 
 Indexes: unique `email`; unique partial `auth_methods.key` (only entries that
@@ -209,7 +169,7 @@ component never writes them.
 
 ```go
 type Session struct {
-	ID                bson.ObjectID `bson:"_id"`
+	ObjectID          bson.ObjectID `bson:"_id"`
 	UserID            bson.ObjectID `bson:"user_id"`
 	DeviceID          bson.ObjectID `bson:"device_id"`
 	RefreshTokenHash  string        `bson:"refresh_token_hash"`
@@ -223,8 +183,8 @@ type Session struct {
 	PurgeAt           time.Time     `bson:"purge_at"`
 }
 
-func (s *Session) SetID(id bson.ObjectID) { s.ID = id }
-func (s *Session) ID() bson.ObjectID      { return s.ID }
+func (s *Session) SetID(id bson.ObjectID) { s.ObjectID = id }
+func (s *Session) ID() bson.ObjectID      { return s.ObjectID }
 
 const (
 	RevokedReasonReuseDetected = "reuse_detected"
@@ -241,7 +201,7 @@ Indexes: `user_id`; `refresh_token_hash`; sparse `previous_token_hash`; **TTL** 
 
 ```go
 type PasswordResetToken struct {
-	ID        bson.ObjectID `bson:"_id"`
+	ObjectID  bson.ObjectID `bson:"_id"`
 	UserID    bson.ObjectID `bson:"user_id"`
 	TokenHash string        `bson:"token_hash"`
 	ExpiresAt time.Time     `bson:"expires_at"`
@@ -250,8 +210,8 @@ type PasswordResetToken struct {
 	PurgeAt   time.Time     `bson:"purge_at"`
 }
 
-func (t *PasswordResetToken) SetID(id bson.ObjectID) { t.ID = id }
-func (t *PasswordResetToken) ID() bson.ObjectID      { return t.ID }
+func (t *PasswordResetToken) SetID(id bson.ObjectID) { t.ObjectID = id }
+func (t *PasswordResetToken) ID() bson.ObjectID      { return t.ObjectID }
 ```
 
 Indexes: `token_hash`; `user_id`; **TTL** on `purge_at`.
@@ -297,7 +257,6 @@ Existing packages edited: `server/config`, `server/respond`, `server/ctxkey`,
 
 All fields follow the existing yaml-tag + `ESPLANADE_`-prefixed env pattern:
 
-<<<<<<< HEAD
 | Field                                 | yaml / env                                              | Default                      |
 | ------------------------------------- | ------------------------------------------------------- | ---------------------------- |
 | `JWTSecret string`                    | `jwt_secret` / `JWT_SECRET`                             | none (secret)                |
@@ -313,27 +272,8 @@ All fields follow the existing yaml-tag + `ESPLANADE_`-prefixed env pattern:
 | `SMTPUsername string`                 | `smtp_username` / `SMTP_USERNAME`                       | `""`                         |
 | `SMTPPassword string`                 | `smtp_password` / `SMTP_PASSWORD`                       | none (secret)                |
 | `SMTPFrom string`                     | `smtp_from` / `SMTP_FROM`                               | `""`                         |
-| `ResendLimit int`                     | `resend_limit` / `RESEND_LIMIT`                         | `3`                          |
-| `ResendWindow time.Duration`          | `resend_window` / `RESEND_WINDOW`                       | `1h`                         |
-=======
-| Field | yaml / env | Default |
-|---|---|---|
-| `JWTSecret string` | `jwt_secret` / `JWT_SECRET` | none (secret) |
-| `AccessTokenTTL time.Duration` | `access_token_ttl` / `ACCESS_TOKEN_TTL` | `15m` |
-| `RefreshTokenTTL time.Duration` | `refresh_token_ttl` / `REFRESH_TOKEN_TTL` | `720h` |
-| `PurgeRetention time.Duration` | `purge_retention` / `PURGE_RETENTION` | `720h` |
-| `VerificationTokenTTL time.Duration` | `verification_token_ttl` / `VERIFICATION_TOKEN_TTL` | `24h` |
-| `PasswordResetTokenTTL time.Duration` | `password_reset_token_ttl` / `PASSWORD_RESET_TOKEN_TTL` | `1h` |
-| `AppBaseURL string` | `app_base_url` / `APP_BASE_URL` | `""` (links become relative) |
-| `GoogleClientID string` | `google_client_id` / `GOOGLE_CLIENT_ID` | `""` |
-| `SMTPHost string` | `smtp_host` / `SMTP_HOST` | `""` (⇒ dev log sender) |
-| `SMTPPort int` | `smtp_port` / `SMTP_PORT` | `587` |
-| `SMTPUsername string` | `smtp_username` / `SMTP_USERNAME` | `""` |
-| `SMTPPassword string` | `smtp_password` / `SMTP_PASSWORD` | none (secret) |
-| `SMTPFrom string` | `smtp_from` / `SMTP_FROM` | `""` |
-| `RateLimitRequests int` | `rate_limit_requests` / `RATE_LIMIT_REQUESTS` | `100` |
-| `RateLimitWindow time.Duration` | `rate_limit_window` / `RATE_LIMIT_WINDOW` | `1m` |
->>>>>>> 5e4785f (feat(ratelimit): replace hand-rolled limiter with go-chi/httprate)
+| `RateLimitRequests int`               | `rate_limit_requests` / `RATE_LIMIT_REQUESTS`           | `100`                        |
+| `RateLimitWindow time.Duration`       | `rate_limit_window` / `RATE_LIMIT_WINDOW`               | `1m`                         |
 
 `config.yaml.example` gains the non-secret fields with comments; secrets stay
 commented out / absent.
@@ -356,29 +296,22 @@ Audit semantics are preserved: audited filters exclude soft-deleted
 documents, audited updates bump `updated_at`, and driver errors are routed
 through `esmongo.TranslateError`.
 
-### 7.2 `server/auth/errors` (branch 2)
+### 7.2 Sentinel errors (no central package)
 
-```go
-var (
-	ErrUserExists              = errors.New("auth: user already exists")
-	ErrUserNotFound            = errors.New("auth: user not found")
-	ErrInvalidEmail            = errors.New("auth: invalid email address")
-	ErrWeakPassword            = errors.New("auth: password does not meet requirements")
-	ErrInvalidCredentials      = errors.New("auth: invalid credentials")
-	ErrEmailNotVerified        = errors.New("auth: email not verified")
-	ErrEmailAlreadyVerified    = errors.New("auth: email already verified")
-	ErrResetNotSent            = errors.New("auth: reset not sent")
-	ErrTokenInvalid            = errors.New("auth: token invalid")
-	ErrTokenExpired            = errors.New("auth: token expired")
-	ErrLinkRequired            = errors.New("auth: account exists; link required")
-	ErrGoogleAlreadyLinked     = errors.New("auth: google account already linked")
-	ErrInvalidGoogleToken      = errors.New("auth: invalid google token")
-	ErrProviderNotFound        = errors.New("auth: provider not linked")
-	ErrLastAuthMethod          = errors.New("auth: cannot remove the only sign-in method")
-	ErrUnsupportedProvider     = errors.New("auth: unsupported provider")
-	ErrInvalidDeviceIdentifier = errors.New("auth: invalid device identifier")
-)
-```
+The originally planned central `server/auth/errors` package was dissolved (D6):
+sentinels live in the package that owns the behaviour —
+
+- `server/auth` (root, `errors.go`): `ErrInvalidCredentials` plus the auth-method
+  integrity sentinels (`ErrNilAuthMethod`, `ErrPasswordMethodKey`,
+  `ErrGoogleSubjectRequired`, `ErrUnknownAuthMethod`, `ErrAuthMethodDiscriminator`);
+- `server/auth/providers/email`: `ErrInvalidEmail`, `ErrWeakPassword`;
+- `server/auth/providers/google`: `ErrTokenInvalid`;
+- `server/devices`: `ErrInvalidDeviceIdentifier`;
+- `server/auth/service` (`errors.go`): every API flow sentinel — `ErrUserExists`,
+  `ErrUserNotFound`, `ErrEmailNotVerified`, `ErrEmailAlreadyVerified`,
+  `ErrResetNotSent`, `ErrTokenInvalid`, `ErrLinkRequired`, `ErrGoogleAlreadyLinked`,
+  `ErrInvalidGoogleToken`, `ErrProviderNotFound`, `ErrLastAuthMethod`,
+  `ErrUnsupportedProvider`.
 
 ### 7.3 `server/auth/token` (branch 2)
 
@@ -461,16 +394,16 @@ func ValidatePassword(plain string) error
 
 // HashPassword returns a PHC-format argon2id string:
 //   $argon2id$v=19$m=19456,t=2,p=1$<b64raw(salt16)>$<b64raw(key32)>
-// salt = 16 bytes from crypto/rand; key = 32 bytes.
 func HashPassword(plain string) (string, error)
 
-// VerifyPassword recomputes the hash from the encoded parameters and compares
-// with subtle.ConstantTimeCompare. Malformed encodings return false.
+// VerifyPassword parses the encoded parameters and compares using the
+// library's constant-time verification. Malformed encodings return false.
 func VerifyPassword(plain, encoded string) bool
 ```
 
-argon2id parameters: time = 2, memory = 19456 KiB, threads = 1, keyLen = 32.
-Use `golang.org/x/crypto/argon2.IDKey` and `encoding/base64.RawStdEncoding`.
+argon2id parameters follow OWASP's baseline (m=19456 KiB, t=2, p=1; the library
+derives key length and salt size) via `github.com/alexedwards/argon2id`
+(`argon2id.CreateHash` / `argon2id.CompareHashAndPassword`).
 
 ### 7.6 `server/auth/providers/google` (branch 3)
 
@@ -500,9 +433,9 @@ func (v *OIDCVerifier) Verify(ctx context.Context, rawIDToken string) (*Identity
 - `Verify` uses `verifier.Verify(ctx, rawIDToken)` then `idToken.Claims(&claims)` with
   `var claims struct { Email string `json:"email"`; EmailVerified bool `json:"email_verified"`; Name string `json:"name"`; Picture string `json:"picture"` }`.
 - Failure semantics: **token-level** failures (verify error, claims decode, empty
-  subject) return `auth.ErrInvalidCredentials` (wrapped with detail) — the same
-  deliberately non-specific error as every other token failure. Discovery/network
-  failures return the raw wrapped error (the service maps that to a 500).
+  subject) wrap `google.ErrTokenInvalid`; the service maps them onto
+  `service.ErrInvalidGoogleToken`. Discovery/network failures return the raw wrapped
+  error (the service surfaces them as a 500).
 - Library: `github.com/coreos/go-oidc/v3/oidc`.
 
 ### 7.7 `server/email` (branch 6)
@@ -514,8 +447,11 @@ type Sender interface {
 
 // NewSender returns an SMTP sender when cfg.SMTPHost is set, otherwise a
 // development log sender (warn-level log including the body, so the
-// maintainer can copy verification/reset links locally without SMTP).
-func NewSender(cfg *config.Config, logger *zap.Logger) Sender
+// maintainer can copy verification/reset links locally without SMTP). The
+// log sender writes one-time tokens into the log, so it is only allowed when
+// cfg.Env is "development"; any other environment without SMTP configuration
+// returns an error and main.go fails startup.
+func NewSender(cfg *config.Config, logger *zap.Logger) (Sender, error)
 ```
 
 - Library: `github.com/wneessen/go-mail` builds the MIME message
@@ -526,7 +462,7 @@ func NewSender(cfg *config.Config, logger *zap.Logger) Sender
   (`mail.TLSMandatory`) — bodies carry one-time tokens, so no plaintext
   fallback. 10s connection timeout.
 - Never log credentials. The dev log sender logs the body (documented as
-  development-only convenience).
+  development-only convenience, gated to `cfg.Env == "development"`).
 
 ### 7.8 `server/middleware` rate limiting (branch 13; replaces `server/ratelimit`)
 
@@ -593,10 +529,11 @@ types, registered in `main.go`'s startup index loop). All filters are built inte
 from typed parameters — no raw client input ever reaches a Mongo filter. All methods
 return `esmongo` sentinels (`TranslateError` is applied at each driver call).
 
-`User.AuthMethods` is `[]AuthMethodEntry`. The wrapper's BSON codec (a `method`
-discriminator registry, `UnknownMethod` byte-for-byte round-trip) and the per-entry
-helpers (`FirstAuthMethod`/`AllAuthMethods`, `GoogleAuthMethodKey`) live in
-`auth_method.go` per the design doc.
+`User.AuthMethods` is `[]AuthMethodBSON`. The wrapper's BSON codec (a `method`
+discriminator registry, `UnknownMethod` byte-for-byte round-trip), the `Type()` /
+`Base()` accessors, and `GoogleAuthMethodKey` live in `auth_method.go` per the design
+doc. `User` reads methods through `PasswordMethod()`, `GoogleMethod()`, and
+`HasVerifiedAuthMethod()` rather than switching on entry types at call sites.
 
 ```go
 type UserRepository struct{ /* *mongo.Collection; audited fields managed directly */ }
@@ -670,7 +607,6 @@ type Profile struct {
 	Email         string    `json:"email"`
 	DisplayName   string    `json:"display_name"`
 	AvatarURL     *string   `json:"avatar_url"`
-	Status        string    `json:"status"`
 	EmailVerified bool      `json:"email_verified"` // R6 combined notion
 	CreatedAt     time.Time `json:"created_at"`
 }
@@ -756,14 +692,14 @@ func DeviceIDFrom(ctx context.Context) (string, bool)
 - Parses `Authorization: Bearer <token>` (case-insensitive `bearer` via
   `strings.Fields`; anything else is malformed).
 - `RequireAuth`: missing/malformed or any verification failure
-  (`auth.ErrInvalidCredentials`) ⇒ 401 `invalid_credentials`.
+  ⇒ 401 `invalid_token`.
   Injects `UserID`/`DeviceID` into the context.
 - `OptionalAuth`: absent header ⇒ continue unauthenticated; present but invalid ⇒ 401
   (fail closed).
 - `RequireVerifiedEmail`: reads `UserID` from the context (must be stacked on
   `RequireAuth`), loads the user, passes when the user has a `google` entry or
   the `password` entry's `verified` is `true` (R6); otherwise 403 `email_not_verified`. On
-  `esmongo.ErrNotFound` ⇒ 401 `invalid_credentials`; other errors ⇒ 500 `internal_error`.
+  `esmongo.ErrNotFound` ⇒ 401 `invalid_token`; other errors ⇒ 500 `internal_error`.
   Ships without a consumer this sprint (future pairing/transfer endpoints).
 
 ### 7.13 `server/respond` (branch 8)
@@ -786,7 +722,6 @@ by the package that owns the behaviour: `auth.ErrInvalidCredentials` (auth),
 `emailprovider.ErrInvalidEmail` / `emailprovider.ErrWeakPassword` (email provider),
 the flow sentinels in `service`, and `devices.ErrInvalidDeviceIdentifier`:
 
-<<<<<<< HEAD
 | Error                                    | Status | code                                                                 |
 | ---------------------------------------- | ------ | -------------------------------------------------------------------- |
 | `ErrUserExists`                          | 409    | `user_exists`                                                        |
@@ -795,7 +730,7 @@ the flow sentinels in `service`, and `devices.ErrInvalidDeviceIdentifier`:
 | `auth.ErrInvalidCredentials`             | 401    | `invalid_credentials`                                                |
 | `ErrEmailNotVerified`                    | 403    | `email_not_verified`                                                 |
 | `ErrEmailAlreadyVerified`                | 400    | `email_already_verified`                                             |
-| `ErrRateLimited`                         | 429    | `rate_limited`                                                       |
+| `ErrTokenInvalid`                        | 401    | `invalid_token`                                                      |
 | `ErrLinkRequired`                        | 409    | `link_required`                                                      |
 | `ErrGoogleAlreadyLinked`                 | 409    | `google_already_linked`                                              |
 | `ErrInvalidGoogleToken`                  | 401    | `invalid_google_token`                                               |
@@ -805,32 +740,11 @@ the flow sentinels in `service`, and `devices.ErrInvalidDeviceIdentifier`:
 | `ErrInvalidDeviceIdentifier`             | 400    | `invalid_device_identifier`                                          |
 | `ErrUserNotFound`, `esmongo.ErrNotFound` | 404    | `not_found`                                                          |
 | default                                  | 500    | `internal_error` ("internal server error"; never leak `err.Error()`) |
-=======
-| Error | Status | code |
-|---|---|---|
-| `ErrUserExists` | 409 | `user_exists` |
-| `ErrInvalidEmail` | 400 | `invalid_email` |
-| `ErrWeakPassword` | 400 | `weak_password` |
-| `ErrInvalidCredentials` | 401 | `invalid_credentials` |
-| `ErrEmailNotVerified` | 403 | `email_not_verified` |
-| `ErrEmailAlreadyVerified` | 400 | `email_already_verified` |
-| `ErrTokenExpired` | 401 | `token_expired` |
-| `ErrTokenInvalid` | 401 | `invalid_token` |
-| `ErrLinkRequired` | 409 | `link_required` |
-| `ErrGoogleAlreadyLinked` | 409 | `google_already_linked` |
-| `ErrInvalidGoogleToken` | 401 | `invalid_google_token` |
-| `ErrProviderNotFound` | 404 | `provider_not_found` |
-| `ErrLastAuthMethod` | 409 | `last_auth_method` |
-| `ErrUnsupportedProvider` | 400 | `unsupported_provider` |
-| `ErrInvalidDeviceIdentifier` | 400 | `invalid_device_identifier` |
-| `ErrUserNotFound`, `esmongo.ErrNotFound` | 404 | `not_found` |
-| default | 500 | `internal_error` ("internal server error"; never leak `err.Error()`) |
->>>>>>> 5e4785f (feat(ratelimit): replace hand-rolled limiter with go-chi/httprate)
 
-`auth.ErrInvalidCredentials` covers login failures and every access-token and
-refresh-token failure: there are no separate `token_expired` / `invalid_token`
-codes. Exception: `verify-email` and `password/reset` map their token failures
-(`auth.ErrInvalidCredentials`) to **400** `invalid_token` with message "invalid or
+`auth.ErrInvalidCredentials` covers login failures and every bearer-token failure:
+there is no separate `token_expired` code. Flow-token failures (verification and
+reset tokens) use `service.ErrTokenInvalid` (401 `invalid_token`); `verify-email`
+and `password/reset` map it to **400** `invalid_token` with message "invalid or
 expired token" before falling through to the generic mapper.
 
 `429 rate_limited` no longer originates from a service sentinel: the global
@@ -917,7 +831,7 @@ requests resolves an existing device (`FindDevice`); device registration
    `devices.ValidateIdentifier` (⇒ `ErrInvalidDeviceIdentifier`).
 2. `FindByEmail` — found ⇒ `ErrUserExists`.
 3. Hash the password; generate the verification token (`newVerificationToken`).
-4. Build the `User`: `Status` active; `DisplayName` = email local part; one `password`
+4. Build the `User`: `DisplayName` = email local part; one `password`
    entry with `Verified: false`, the password hash, and the pending token; `ID`
    and `created_at` are assigned by `Insert` (`prepareAuthMethod`).
 5. `Insert` — `esmongo.ErrConflict` ⇒ `ErrUserExists` (race).
@@ -929,17 +843,16 @@ requests resolves an existing device (`FindDevice`); device registration
 1. `NormalizeEmail`; `FindByEmail`.
 2. Not found, no `password` entry, or failed `VerifyPassword` ⇒ dummy `VerifyPassword` call
    (R12) then `ErrInvalidCredentials`.
-3. `Status != active` ⇒ `ErrInvalidCredentials`.
-4. Password method `Verified != true` ⇒ `ErrEmailNotVerified` (no session issued).
-5. `newSession` ⇒ `*TokenPair`.
+3. Password method `Verified != true` ⇒ `ErrEmailNotVerified` (no session issued).
+4. `newSession` ⇒ `*TokenPair`.
 
 ### Refresh (branch 7) — exact semantics
 
 1. `hash := token.Hash(raw)`; `FindByRefreshTokenHash`.
 2. **Case A** — hash matches the current token: require `RevokedAt == nil` and
    `ExpiresAt.After(now)` (explicit checks; found-but-invalid ⇒ 401
-   `auth.ErrInvalidCredentials`, no state change). Load the user (missing / not active
-   ⇒ `Revoke` session with reason `user_inactive`, `auth.ErrInvalidCredentials`).
+   `ErrTokenInvalid`, no state change). Load the user (missing
+   ⇒ `Revoke` session with reason `user_inactive`, `ErrTokenInvalid`).
    Generate a new refresh token; `Rotate` (CAS):
    `ExpiresAt = now + RefreshTokenTTL`, `PurgeAt = ExpiresAt + PurgeRetention`.
    Rotation CAS miss ⇒ re-classify (see step 4). Issue a fresh access token from the
@@ -947,8 +860,8 @@ requests resolves an existing device (`FindDevice`); device registration
 3. **Case B** — hash matches `previous_token_hash` of a session (or step 2's CAS miss
    re-classifies to this): **reuse detected** — `Revoke(session, "reuse_detected", now+PurgeRetention)`
    and `RevokeAllForUser(userID, "reuse_detected", now+PurgeRetention)`; return
-   `auth.ErrInvalidCredentials`.
-4. **Case C** — neither: `auth.ErrInvalidCredentials`, no state changes.
+   `ErrTokenInvalid`.
+4. **Case C** — neither: `ErrTokenInvalid`, no state changes.
 
 Authorization checks always read `ExpiresAt`/`RevokedAt` explicitly; `PurgeAt` is never
 consulted for validity.
@@ -971,8 +884,8 @@ consulted for validity.
 
 ### Verify email (branch 9)
 
-1. Hash the incoming token; `FindByVerificationTokenHash` — miss ⇒ `auth.ErrInvalidCredentials`.
-2. Token `ExpiresAt.After(now)` must hold (explicit) ⇒ else `auth.ErrInvalidCredentials`.
+1. Hash the incoming token; `FindByVerificationTokenHash` — miss ⇒ `ErrTokenInvalid`.
+2. Token `ExpiresAt.After(now)` must hold (explicit) ⇒ else `ErrTokenInvalid`.
 3. `MarkEmailVerified` (single atomic update: `verified=true` on the `password`
    entry, unset its `verification_token`). A consumed token no longer resolves — a
    second click is indistinguishable from garbage (accepted tradeoff).
@@ -980,45 +893,33 @@ consulted for validity.
 
 ### Resend verification (branch 9)
 
-<<<<<<< HEAD
-- **Authenticated**: load user; no `password` entry or it is already verified
-  (including Google-linked per R6) ⇒ `ErrEmailAlreadyVerified`. Rate-limit key
-  `"resend:"+user.Email` ⇒ `ErrRateLimited`. Issue a new token via
+- **Authenticated**: load user; no `password` entry, already verified, or
+  Google-linked per R6 ⇒ `ErrEmailAlreadyVerified`. Issue a new token via
   `SetVerificationToken` (replaces the token wholesale) + async email.
-- **Unauthenticated**: normalize the submitted email; apply the limiter first
-  (uniformly ⇒ no existence leak); then, when the account exists with an unverified
-  `password` entry, issue + send; always return 200 with the generic message.
-=======
-- **Authenticated**: load user; `EmailAuth == nil` or already verified (including
-  Google-linked per R6) ⇒ `ErrEmailAlreadyVerified`. Issue a new token via
-  `SetVerificationToken` (replaces the token wholesale) + async email.
-- **Unauthenticated**: normalize the submitted email; the global rate limit runs before
-  the handler (uniformly ⇒ no existence leak); then, when the account exists with an
-  unverified `EmailAuth`, issue + send; always return 200 with the generic message.
->>>>>>> 5e4785f (feat(ratelimit): replace hand-rolled limiter with go-chi/httprate)
+- **Unauthenticated**: normalize the submitted email (malformed ⇒ 400
+  `invalid_email`); the global rate limit runs before the handler (uniformly ⇒ no
+  existence leak); then, when the account exists with an unverified `password`
+  entry, issue + send; an unknown or otherwise ineligible account still returns
+  200 with the generic message, while repository/infrastructure failures
+  propagate (500).
 - `attempts_left` remains at its default 5 (R9).
 
 ### Forgot password (branch 10)
 
 1. Normalize email (⇒ 400 `invalid_email` for malformed input).
-<<<<<<< HEAD
-2. Limiter key `"forgot:"+email` ⇒ `ErrRateLimited`.
-3. Lookup; missing user or no `password` entry ⇒ return 200 generic (no account probing).
-4. Invalidate all outstanding unused tokens (`InvalidateAllForUser`), insert the new
-=======
-2. Lookup; missing user or no `EmailAuth` ⇒ return 200 generic (no account probing).
+2. Lookup; missing user or no `password` entry ⇒ `ErrResetNotSent`, answered with
+   the generic 200 (no account probing).
 3. Invalidate all outstanding unused tokens (`InvalidateAllForUser`), insert the new
->>>>>>> 5e4785f (feat(ratelimit): replace hand-rolled limiter with go-chi/httprate)
    reset token (1h TTL, `PurgeAt = ExpiresAt + PurgeRetention`), async email. 200
    generic.
 
 ### Reset password (branch 10)
 
 1. `ValidatePassword(new)` ⇒ `ErrWeakPassword`.
-2. Hash; `FindByTokenHash` ⇒ miss ⇒ `auth.ErrInvalidCredentials`.
-3. `UsedAt != nil` or expired (explicit) ⇒ `auth.ErrInvalidCredentials`.
-4. Load user; missing or no `password` entry ⇒ `auth.ErrInvalidCredentials`.
-5. `MarkUsed` CAS — false ⇒ `auth.ErrInvalidCredentials` (double-submit safe).
+2. Hash; `FindByTokenHash` ⇒ miss ⇒ `ErrTokenInvalid`.
+3. `UsedAt != nil` or expired (explicit) ⇒ `ErrTokenInvalid`.
+4. Load user; missing or no `password` entry ⇒ `ErrTokenInvalid`.
+5. `MarkUsed` CAS — false ⇒ `ErrTokenInvalid` (double-submit safe).
 6. `SetPasswordHash`; `RevokeAllForUser(userID, "password_reset", now+PurgeRetention)`
    (R2).
 7. 200 `{"status":"password_reset"}`.
@@ -1049,7 +950,7 @@ consulted for validity.
    failure propagates (500).
 2. Require non-empty subject and email (email lowercased/trimmed).
 3. `FindByGoogleSubject(subject)`:
-   - found ⇒ status must be active ⇒ `newSession`.
+   - found ⇒ `newSession`.
    - `esmongo.ErrNotFound` ⇒ continue.
 4. `FindByEmail(email)` found ⇒ **`ErrLinkRequired`** (409; no session, no auto-linking).
 5. Otherwise create the user: `DisplayName` from the Google `name` claim (fallback:
@@ -1073,7 +974,6 @@ consulted for validity.
 
 ## 9. Constants
 
-<<<<<<< HEAD
 | Constant                 | Value                                         |
 | ------------------------ | --------------------------------------------- |
 | Access token TTL         | 15m (`expires_in: 900`)                       |
@@ -1081,19 +981,8 @@ consulted for validity.
 | Purge retention          | 30d past effective expiry/invalidation        |
 | Verification token TTL   | 24h; `attempts_left` 5                        |
 | Password reset token TTL | 1h                                            |
-| Resend rate limit        | 3 per hour per email (also applies to forgot) |
+| Rate limit               | 100 requests/min per IP, all routes except health probes |
 | Argon2id                 | m=19456 KiB, t=2, p=1, keyLen=32, salt=16     |
-=======
-| Constant | Value |
-|---|---|
-| Access token TTL | 15m (`expires_in: 900`) |
-| Refresh token TTL | 30d sliding (each rotation extends) |
-| Purge retention | 30d past effective expiry/invalidation |
-| Verification token TTL | 24h; `attempts_left` 5 |
-| Password reset token TTL | 1h |
-| Rate limit | 100 requests/min per IP, all routes except health probes |
-| Argon2id | m=19456 KiB, t=2, p=1, keyLen=32, salt=16 |
->>>>>>> 5e4785f (feat(ratelimit): replace hand-rolled limiter with go-chi/httprate)
 
 ## 10. Operational notes
 

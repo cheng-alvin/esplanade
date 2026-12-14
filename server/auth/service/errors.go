@@ -21,9 +21,6 @@ var (
 	// ErrTokenInvalid indicates a token failed validation or was consumed.
 	ErrTokenInvalid = errors.New("auth: token invalid")
 
-	// ErrRateLimited indicates the request exceeded an endpoint's rate limit.
-	ErrRateLimited = errors.New("auth: rate limit exceeded")
-
 	// ErrLinkRequired indicates Google sign-in requires explicit account linking.
 	ErrLinkRequired = errors.New("auth: account exists; link required")
 

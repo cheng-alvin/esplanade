@@ -107,7 +107,6 @@ Success bodies use three shapes:
   "email": "ada@example.com",
   "display_name": "ada",
   "avatar_url": null,
-  "status": "active",
   "email_verified": false,
   "created_at": "2026-10-18T12:00:00Z"
 }
@@ -121,11 +120,12 @@ Success bodies use three shapes:
 { "error": "invalid credentials", "code": "invalid_credentials" }
 ```
 
-Codes are stable and meant for programmatic handling. Authentication failures
-are deliberately non-specific: unknown accounts, wrong passwords, expired or
-bad access tokens, and failed refreshes all surface as
-`401 invalid_credentials` — a client responds by refreshing once and falling
-back to signing in.
+Codes are stable and meant for programmatic handling. Login failures are
+deliberately non-specific: unknown accounts, wrong passwords, and accounts
+without a password method all surface as `401 invalid_credentials`. Bearer
+and refresh failures are separated: expired or bad access tokens, and failed
+refreshes, surface as `401 invalid_token` — a client responds by refreshing
+once and falling back to signing in.
 
 ### Register
 
@@ -157,11 +157,11 @@ Errors: `400 invalid_email`, `400 weak_password`,
 ### Login
 
 `POST /api/v1/auth/login` — same body, responds `200` with a token pair.
-Unknown emails, accounts without an email method, wrong passwords, and
-non-active users all return the same `401 invalid_credentials`; unknown
-accounts and accounts without an email method still perform a dummy password
-verification, so response timing doesn't reveal whether the account exists.
-A correct password for an unverified email address is rejected with
+Unknown emails, accounts without a password method, and wrong passwords all
+return the same `401 invalid_credentials`; unknown accounts and accounts
+without a password method still perform a dummy password verification, so
+response timing doesn't reveal whether the account exists. A correct
+password for an unverified email address is rejected with
 `403 email_not_verified` and no session is issued.
 
 ### Refresh
@@ -173,7 +173,7 @@ A correct password for an unverified email address is rejected with
 ```
 
 Responds `200` with a new pair and rotates the stored hash. All of these
-return `401 invalid_credentials`:
+return `401 invalid_token`:
 
 - the token is unknown or its session has expired,
 - the session was revoked,
@@ -181,8 +181,7 @@ return `401 invalid_credentials`:
   rotated-out token, or a concurrent refresh that lost the rotation race.
   This additionally revokes the session and every other session the user
   holds,
-- the user is missing or suspended — the session is revoked with reason
-  `user_inactive`.
+- the user is missing — the session is revoked with reason `user_inactive`.
 
 ### Logout and logout-all
 
@@ -310,12 +309,7 @@ that owns the behaviour (`auth.ErrInvalidCredentials`,
 | `auth.ErrInvalidCredentials`   | 401    | `invalid_credentials`      |
 | `ErrEmailNotVerified`          | 403    | `email_not_verified`       |
 | `ErrEmailAlreadyVerified`      | 400    | `email_already_verified`   |
-<<<<<<< HEAD
-| `ErrRateLimited`               | 429    | `rate_limited`             |
-=======
-| `ErrTokenExpired`              | 401    | `token_expired`            |
 | `ErrTokenInvalid`              | 401    | `invalid_token`            |
->>>>>>> 5e4785f (feat(ratelimit): replace hand-rolled limiter with go-chi/httprate)
 | `ErrLinkRequired`              | 409    | `link_required`            |
 | `ErrGoogleAlreadyLinked`       | 409    | `google_already_linked`    |
 | `ErrInvalidGoogleToken`        | 401    | `invalid_google_token`     |
@@ -326,20 +320,14 @@ that owns the behaviour (`auth.ErrInvalidCredentials`,
 | user not found                 | 404    | `not_found`                |
 | anything else                  | 500    | `internal_error`           |
 
-<<<<<<< HEAD
-`auth.ErrInvalidCredentials` covers login failures and every access-token and
-refresh-token failure — there are no separate `token_expired` / `invalid_token`
-codes. Exception: `verify-email` and `password/reset` report their token
-failures as `400 invalid_token` ("invalid or expired token"). A JSON body that
-fails to decode is `400 invalid_request`; the default 500 message never leaks
-internal error text.
-=======
-`verify-email` and `password/reset` map `ErrTokenInvalid` to `400`
-`invalid_token` with "invalid or expired token". A JSON body that fails to
-decode is `400 invalid_request`; the default 500 message never leaks internal
-error text. Over-limit requests are rejected earlier by the global rate-limit
-middleware as `429 rate_limited`.
->>>>>>> 5e4785f (feat(ratelimit): replace hand-rolled limiter with go-chi/httprate)
+`auth.ErrInvalidCredentials` covers login failures and every bearer-token
+failure — there is no separate `token_expired` code. Flow tokens (verification
+and reset) fail with `service.ErrTokenInvalid` (401 `invalid_token`);
+`verify-email` and `password/reset` report it as `400 invalid_token`
+("invalid or expired token"). A JSON body that fails to decode is
+`400 invalid_request`; the default 500 message never leaks internal error text.
+Over-limit requests are rejected earlier by the global rate-limit middleware
+with the same JSON contract (`429 rate_limited`).
 
 ---
 
@@ -358,7 +346,7 @@ mux.Handle("POST /api/v1/transfers",
 
 - `RequireAuth(verifier)` — requires `Authorization: Bearer <access token>`
   (scheme case-insensitive). Missing, malformed, expired, or otherwise invalid
-  → `401 invalid_credentials`: the failure is deliberately uniform. On success
+  → `401 invalid_token`: the failure is deliberately uniform. On success
   it injects the user and device IDs into the request context.
 - `OptionalAuth(verifier)` — continues without a token, but a present and
   invalid token still fails closed with `401`.
@@ -389,7 +377,7 @@ types (`CollectionName` / `Indexes`) and registered once at startup in
 
 | Collection              | Mode        | Indexes                                                              | Notes                                                                                  |
 | ----------------------- | ----------- | -------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| `users`                 | audited     | unique `email`; unique partial `auth_methods.key`; sparse `auth_methods.verification_token.token_hash` | carries its audit fields directly (no embedded base type); sign-in methods are entries in the embedded `auth_methods` array; `status` is the lifecycle field |
+| `users`                 | audited     | unique `email`; unique partial `auth_methods.key`; sparse `auth_methods.verification_token.token_hash` | carries its audit fields directly (no embedded base type); sign-in methods are entries in the embedded `auth_methods` array |
 | `sessions`              | lightweight | `user_id`; `refresh_token_hash`; sparse `previous_token_hash`; TTL `purge_at` | hard-deleted on logout                                                                 |
 | `password_reset_tokens` | lightweight | `token_hash`; `user_id`; TTL `purge_at`                              | single-use                                                                             |
 | `devices`               | audited     | unique `(user_id, identifier)`                                       | registered explicitly during device onboarding; auth only resolves existing devices    |
@@ -449,7 +437,7 @@ curl -s http://localhost:8080/api/v1/auth/refresh \
 ```
 
 Calling refresh again with that same old token demonstrates reuse detection:
-the user's sessions are revoked and the call fails `401 invalid_credentials`.
+the user's sessions are revoked and the call fails `401 invalid_token`.
 
 ---
 
@@ -469,16 +457,10 @@ the user's sessions are revoked and the call fails `401 invalid_credentials`.
 - **Password reset revokes all sessions**, so a reset locks out any session an
   attacker may hold.
 - **Enumeration safety**: forgot and unauthenticated resend return identical
-<<<<<<< HEAD
-  responses and run the rate limiter before looking the account up; login,
-  refresh, and access-token failures are uniformly `invalid_credentials`.
-  Register deliberately discloses existing emails (`409 user_exists`) — a
-  documented tradeoff.
-=======
-  responses, and the global rate limit runs before the handler looks the
-  account up; login is uniform `invalid_credentials`. Register deliberately
+  responses with the global rate limit running before the handler looks the
+  account up; login failures are uniformly `invalid_credentials`, and
+  bearer/refresh failures are uniformly `invalid_token`. Register deliberately
   discloses existing emails (`409 user_exists`) — a documented tradeoff.
->>>>>>> 5e4785f (feat(ratelimit): replace hand-rolled limiter with go-chi/httprate)
 - **Verification and reset tokens** are stored hashed and are single-use
   (verify is atomic; reset is CAS). Raw tokens appear only in the email — and
   in development, in the log sender output.
@@ -503,7 +485,7 @@ the user's sessions are revoked and the call fails `401 invalid_credentials`.
 
 - **Per-account login throttling** (credential stuffing) — the general per-IP
   limit covers login; distributed attacks still need per-account controls.
-- **In-memory rate limiter** — single-instance assumption (above).
+- **In-memory rate limiting** — single-instance assumption (above).
 - **Manual code entry** — verification emails include a code, but no
   code-entry endpoint exists yet; `attempts_left` on the pending token is
   reserved for it and stays at 5.

@@ -63,33 +63,17 @@ func (s *AuthService) ResendVerification(ctx context.Context, userID, email stri
 		user, err = s.users.FindByEmail(ctx, normalized)
 		if err != nil {
 			if errors.Is(err, esmongo.ErrNotFound) {
-				return ErrUserNotFound
+				return nil
 			}
 			return err
 		}
 	}
 
 	method := user.EmailMethod()
-	if method == nil || method.Verified {
+	if method == nil || method.Verified || user.GoogleMethod() != nil {
 		if authenticated {
 			return ErrEmailAlreadyVerified
 		}
-		return s.issueVerification(ctx, user, now)
-	}
-
-	normalized, err := emailprovider.NormalizeEmail(email)
-	if err != nil {
-		return err
-	}
-
-	user, err = s.users.FindByEmail(ctx, normalized)
-	if err != nil {
-		if errors.Is(err, esmongo.ErrNotFound) {
-			return nil
-		}
-		return err
-	}
-	if method := user.PasswordMethod(); method == nil || method.Verified || user.GoogleMethod() != nil {
 		return nil
 	}
 	return s.issueVerification(ctx, user, now)
