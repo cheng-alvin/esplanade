@@ -91,7 +91,7 @@ func (s *AuthService) Register(ctx context.Context, email, password, deviceIdent
 		Email:       normalized,
 		DisplayName: localPart(normalized),
 		AuthMethods: []authrepo.AuthMethodBSON{
-			{AuthMethod: &authrepo.PasswordMethod{
+			{AuthMethod: &authrepo.EmailMethod{
 				Hash:              passwordHash,
 				VerificationToken: verification,
 
@@ -128,7 +128,7 @@ func (s *AuthService) Login(ctx context.Context, email, password, deviceIdentifi
 		}
 		return nil, err
 	}
-	method := user.PasswordMethod()
+	method := user.EmailMethod()
 	if method == nil {
 		emailprovider.VerifyPassword(password, s.dummyHash)
 		return nil, auth.ErrInvalidCredentials

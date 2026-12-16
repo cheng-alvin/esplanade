@@ -47,9 +47,9 @@ func (u *User) ID() bson.ObjectID        { return u.ObjectID }
 func (u *User) SetCreatedAt(t time.Time) { u.CreatedAt = t }
 func (u *User) SetUpdatedAt(t time.Time) { u.UpdatedAt = t }
 
-func (u *User) PasswordMethod() *PasswordMethod {
+func (u *User) EmailMethod() *EmailMethod {
 	for _, entry := range u.AuthMethods {
-		if method, ok := entry.AuthMethod.(*PasswordMethod); ok {
+		if method, ok := entry.AuthMethod.(*EmailMethod); ok {
 			return method
 		}
 	}
@@ -65,14 +65,14 @@ func (u *User) GoogleMethod() *GoogleMethod {
 	return nil
 }
 
-// HasVerifiedAuthMethod reports whether the user has a verified password
+// HasVerifiedAuthMethod reports whether the user has a verified email
 // method or a linked Google method, which counts as verified.
 func (u *User) HasVerifiedAuthMethod() bool {
 	for _, entry := range u.AuthMethods {
 		switch method := entry.AuthMethod.(type) {
 		case *GoogleMethod:
 			return true
-		case *PasswordMethod:
+		case *EmailMethod:
 			if method.Base().Verified {
 				return true
 			}
@@ -149,7 +149,7 @@ func (r *UserRepository) FindByGoogleSubject(ctx context.Context, subject string
 }
 
 // FindByVerificationTokenHash looks up the user with a pending verification
-// token on their password method.
+// token on their email method.
 func (r *UserRepository) FindByVerificationTokenHash(ctx context.Context, hash string) (*User, error) {
 	return r.findOne(ctx, bson.M{"auth_methods.verification_token.token_hash": hash})
 }
@@ -235,8 +235,8 @@ func (r *UserRepository) UnlinkAuthMethod(ctx context.Context, userID, methodID 
 	return nil
 }
 
-// SetPasswordHash replaces the password method's hash. A zero match means the
-// user has no password method.
+// SetPasswordHash replaces the email method's hash. A zero match means the
+// user has no email method.
 func (r *UserRepository) SetPasswordHash(ctx context.Context, userID, passwordHash string) error {
 	oid, err := objectID(userID)
 	if err != nil {
@@ -244,12 +244,12 @@ func (r *UserRepository) SetPasswordHash(ctx context.Context, userID, passwordHa
 	}
 
 	res, err := r.collection.UpdateOne(ctx,
-		scoped(bson.M{"_id": oid, "auth_methods.method": AuthMethodPassword}),
+		scoped(bson.M{"_id": oid, "auth_methods.method": AuthMethodEmail}),
 		bson.M{"$set": bson.M{
 			"auth_methods.$[m].hash": passwordHash,
 			"updated_at":             time.Now().UTC(),
 		}},
-		options.UpdateOne().SetArrayFilters([]any{bson.M{"m.method": AuthMethodPassword}}))
+		options.UpdateOne().SetArrayFilters([]any{bson.M{"m.method": AuthMethodEmail}}))
 	if err != nil {
 		return esmongo.TranslateError(err)
 	}
@@ -287,7 +287,7 @@ func (r *UserRepository) TouchAuthMethod(ctx context.Context, userID, methodID s
 	return nil
 }
 
-// SetVerificationToken stores a pending verification token on the password
+// SetVerificationToken stores a pending verification token on the email
 // method.
 func (r *UserRepository) SetVerificationToken(ctx context.Context, userID string, tok *EmailVerificationToken) error {
 	oid, err := objectID(userID)
@@ -296,12 +296,12 @@ func (r *UserRepository) SetVerificationToken(ctx context.Context, userID string
 	}
 
 	res, err := r.collection.UpdateOne(ctx,
-		scoped(bson.M{"_id": oid, "auth_methods.method": AuthMethodPassword}),
+		scoped(bson.M{"_id": oid, "auth_methods.method": AuthMethodEmail}),
 		bson.M{"$set": bson.M{
 			"auth_methods.$[m].verification_token": tok,
 			"updated_at":                           time.Now().UTC(),
 		}},
-		options.UpdateOne().SetArrayFilters([]any{bson.M{"m.method": AuthMethodPassword}}))
+		options.UpdateOne().SetArrayFilters([]any{bson.M{"m.method": AuthMethodEmail}}))
 	if err != nil {
 		return esmongo.TranslateError(err)
 	}
@@ -311,7 +311,7 @@ func (r *UserRepository) SetVerificationToken(ctx context.Context, userID string
 	return nil
 }
 
-// MarkEmailVerified marks the password method verified and clears its pending
+// MarkEmailVerified marks the email method verified and clears its pending
 // token.
 func (r *UserRepository) MarkEmailVerified(ctx context.Context, userID string) error {
 	oid, err := objectID(userID)
@@ -320,12 +320,12 @@ func (r *UserRepository) MarkEmailVerified(ctx context.Context, userID string) e
 	}
 
 	res, err := r.collection.UpdateOne(ctx,
-		scoped(bson.M{"_id": oid, "auth_methods.method": AuthMethodPassword}),
+		scoped(bson.M{"_id": oid, "auth_methods.method": AuthMethodEmail}),
 		bson.M{
 			"$set":   bson.M{"auth_methods.$[m].verified": true, "updated_at": time.Now().UTC()},
 			"$unset": bson.M{"auth_methods.$[m].verification_token": ""},
 		},
-		options.UpdateOne().SetArrayFilters([]any{bson.M{"m.method": AuthMethodPassword}}))
+		options.UpdateOne().SetArrayFilters([]any{bson.M{"m.method": AuthMethodEmail}}))
 	if err != nil {
 		return esmongo.TranslateError(err)
 	}

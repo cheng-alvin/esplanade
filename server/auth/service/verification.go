@@ -12,7 +12,7 @@ import (
 )
 
 // VerifyEmail consumes a verification token: reverse lookup by hash, explicit
-// expiry check, then a single atomic update that marks the password method
+// expiry check, then a single atomic update that marks the email method
 // verified and unsets its token. A consumed token no longer resolves —
 // indistinguishable from garbage (accepted tradeoff of not retaining consumed
 // tokens).
@@ -25,7 +25,7 @@ func (s *AuthService) VerifyEmail(ctx context.Context, rawToken string) error {
 		return err
 	}
 
-	method := user.PasswordMethod()
+	method := user.EmailMethod()
 	if method == nil {
 		return ErrUnsupportedProvider
 	}
@@ -71,7 +71,7 @@ func (s *AuthService) ResendVerification(ctx context.Context, userID, email stri
 		}
 	}
 
-	method := user.PasswordMethod()
+	method := user.EmailMethod()
 	if method == nil || method.Verified {
 		if authenticated {
 			return ErrEmailAlreadyVerified
