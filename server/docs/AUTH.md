@@ -846,7 +846,8 @@ requests resolves an existing device (`FindDevice`); device registration
 2. Not found, no `password` entry, or failed `VerifyPassword` ⇒ dummy `VerifyPassword` call
    (R12) then `ErrInvalidCredentials`.
 3. `Status != active` ⇒ `ErrInvalidCredentials`.
-4. `newSession` ⇒ `*TokenPair`. **Unverified users log in successfully** (R6/§7).
+4. Password method `Verified != true` ⇒ `ErrEmailNotVerified` (no session issued).
+5. `newSession` ⇒ `*TokenPair`.
 
 ### Refresh (branch 7) — exact semantics
 

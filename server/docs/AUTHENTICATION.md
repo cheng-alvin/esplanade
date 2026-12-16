@@ -146,8 +146,9 @@ back to signing in.
   explicitly during device onboarding, never implicitly by authentication.
 - The email is trimmed, lowercased, and validated; the password must be 8–128
   bytes.
-- Responds `201` with a token pair. Unverified users can sign in and use the
-  API; verification gates specific actions (see `RequireVerifiedEmail`).
+- Responds `201` with a token pair and dispatches a verification email. The
+  account is created with an unverified password method; login requires the
+  email address to be verified before a session is issued.
 - A duplicate email is `409 user_exists` — registration is deliberately not
   enumeration-safe. Only login, forgot, and unauthenticated resend are.
 
@@ -161,6 +162,8 @@ Unknown emails, accounts without an email method, wrong passwords, and
 non-active users all return the same `401 invalid_credentials`; unknown
 accounts and accounts without an email method still perform a dummy password
 verification, so response timing doesn't reveal whether the account exists.
+A correct password for an unverified email address is rejected with
+`403 email_not_verified` and no session is issued.
 
 ### Refresh
 
