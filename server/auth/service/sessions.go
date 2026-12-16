@@ -9,8 +9,8 @@ import (
 	emailprovider "github.com/cheng-alvin/esplanade/server/auth/providers/email"
 	authrepo "github.com/cheng-alvin/esplanade/server/auth/repository"
 	"github.com/cheng-alvin/esplanade/server/auth/token"
-	"github.com/cheng-alvin/esplanade/server/devices"
 	esmongo "github.com/cheng-alvin/esplanade/server/db/mongo"
+	"github.com/cheng-alvin/esplanade/server/devices"
 )
 
 // newSession resolves the caller's device, stores the refresh-token session,
@@ -94,6 +94,8 @@ func (s *AuthService) Register(ctx context.Context, email, password, deviceIdent
 			{AuthMethod: &authrepo.PasswordMethod{
 				Hash:              passwordHash,
 				VerificationToken: verification,
+
+				Verified: false, // Explictly set to false to avoid zero-value ambiguity
 			}},
 		},
 	}
@@ -110,8 +112,8 @@ func (s *AuthService) Register(ctx context.Context, email, password, deviceIdent
 
 // Login verifies email/password credentials. Unknown accounts, accounts
 // without an email method, and wrong passwords all return the same sentinel;
-// a dummy hash verification equalizes timing (R12). Unverified accounts still
-// log in — action-level gating happens in RequireVerifiedEmail (R6).
+// a dummy hash verification equalizes timing (R12). A valid password for an
+// unverified email address does not issue a session.
 func (s *AuthService) Login(ctx context.Context, email, password, deviceIdentifier, userAgent string) (*TokenPair, error) {
 	normalized, err := emailprovider.NormalizeEmail(email)
 	if err != nil {
@@ -133,6 +135,9 @@ func (s *AuthService) Login(ctx context.Context, email, password, deviceIdentifi
 	}
 	if !emailprovider.VerifyPassword(password, method.Hash) {
 		return nil, auth.ErrInvalidCredentials
+	}
+	if !method.Verified {
+		return nil, ErrEmailNotVerified
 	}
 
 	return s.newSession(ctx, user, deviceIdentifier, userAgent)
