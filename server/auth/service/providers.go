@@ -86,11 +86,11 @@ func (s *AuthService) UnlinkProvider(ctx context.Context, userID, provider strin
 }
 
 var knownMethodTypes = map[authrepo.AuthMethodType]struct{}{
-    authrepo.AuthMethodEmail:  {},
-    authrepo.AuthMethodGoogle: {},
+	authrepo.AuthMethodEmail:  {},
+	authrepo.AuthMethodGoogle: {},
 }
 
 func knownMethodType(t authrepo.AuthMethodType) bool {
-    _, ok := knownMethodTypes[t]
-    return ok
+	_, ok := knownMethodTypes[t]
+	return ok
 }
