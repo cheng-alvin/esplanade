@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/cheng-alvin/esplanade/server/auth"
 	authrepo "github.com/cheng-alvin/esplanade/server/auth/repository"
 	esmongo "github.com/cheng-alvin/esplanade/server/db/mongo"
 )
@@ -24,7 +25,7 @@ func (s *AuthService) Identities(ctx context.Context, userID string) ([]authrepo
 	identities := make([]authrepo.AuthMethodType, 0, len(user.AuthMethods))
 	for _, entry := range user.AuthMethods {
 		if entry.AuthMethod == nil {
-			continue
+			return nil, auth.ErrNilAuthMethod
 		}
 		if methodType := entry.AuthMethod.Type(); knownMethodType(methodType) {
 			identities = append(identities, methodType)
@@ -57,11 +58,11 @@ func (s *AuthService) UnlinkProvider(ctx context.Context, userID, provider strin
 	var target authrepo.AuthMethod
 	for _, entry := range user.AuthMethods {
 		if entry.AuthMethod == nil {
-			continue
+			return auth.ErrNilAuthMethod
 		}
 		entryType := entry.AuthMethod.Type()
 		if !knownMethodType(entryType) {
-			continue
+			return ErrUnsupportedProvider
 		}
 		linked++
 		if entryType == methodType {
