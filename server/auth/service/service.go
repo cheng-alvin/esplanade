@@ -98,6 +98,8 @@ func New(deps Deps) *AuthService {
 // the background: the request context is detached (WithoutCancel) so a slow
 // SMTP provider or a returned response can never cancel the send, and a
 // failed send never fails registration.
+
+// TODO rework this function later to use a template and HTML email
 func (s *AuthService) sendVerificationEmail(ctx context.Context, to, rawToken string) {
 	link := strings.TrimRight(s.cfg.AppBaseURL, "/") + "/verify?token=" + url.QueryEscape(rawToken)
 	expires := fmt.Sprintf("%.0f hours", s.cfg.VerificationTokenTTL.Hours())
