@@ -1,6 +1,6 @@
 module github.com/cheng-alvin/esplanade/server
 
-go 1.25.0
+go 1.27
 
 require (
 	github.com/alexedwards/argon2id v1.0.0
