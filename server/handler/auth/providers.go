@@ -11,6 +11,7 @@ import (
 // Identities handles GET /api/v1/auth/identities.
 func Identities(svc *service.AuthService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		// TODO implement group middleware membership
 		userID, ok := authmw.UserIDFrom(r.Context())
 		if !ok {
 			respond.ErrorCode(w, http.StatusUnauthorized, "invalid_token", "authentication required")
@@ -29,6 +30,7 @@ func Identities(svc *service.AuthService) http.HandlerFunc {
 // UnlinkProvider handles DELETE /api/v1/auth/providers/{provider}.
 func UnlinkProvider(svc *service.AuthService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		// TODO implement group middleware membership
 		userID, ok := authmw.UserIDFrom(r.Context())
 		if !ok {
 			respond.ErrorCode(w, http.StatusUnauthorized, "invalid_token", "authentication required")
