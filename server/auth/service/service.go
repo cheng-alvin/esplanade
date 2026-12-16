@@ -73,7 +73,7 @@ type AuthService struct {
 	limiter     *ratelimit.Limiter
 
 	// dummyHash gives the login path a comparable cost when the account or
-	// its password method does not exist (R12).
+	// its email method does not exist (R12).
 	dummyHash string
 }
 

@@ -9,38 +9,10 @@ import (
 	esmongo "github.com/cheng-alvin/esplanade/server/db/mongo"
 )
 
-const (
-	providerEmail  = "email"
-	providerGoogle = "google"
-)
-
-// providerMethodType maps an API provider name to its stored auth method type.
-func providerMethodType(provider string) (authrepo.AuthMethodType, bool) {
-	switch provider {
-	case providerEmail:
-		return authrepo.AuthMethodPassword, true
-	case providerGoogle:
-		return authrepo.AuthMethodGoogle, true
-	default:
-		return "", false
-	}
-}
-
-// providerName maps a stored auth method type to its API provider name.
-func providerName(methodType authrepo.AuthMethodType) (string, bool) {
-	switch methodType {
-	case authrepo.AuthMethodPassword:
-		return providerEmail, true
-	case authrepo.AuthMethodGoogle:
-		return providerGoogle, true
-	default:
-		return "", false
-	}
-}
-
 // Identities lists the user's linked authentication methods, read straight
-// off the already-loaded document.
-func (s *AuthService) Identities(ctx context.Context, userID string) ([]Identity, error) {
+// off the already-loaded document. Entries preserved as UnknownMethod are
+// not reported.
+func (s *AuthService) Identities(ctx context.Context, userID string) ([]authrepo.AuthMethodType, error) {
 	user, err := s.users.FindByID(ctx, userID)
 	if err != nil {
 		if errors.Is(err, esmongo.ErrNotFound) {
@@ -49,28 +21,24 @@ func (s *AuthService) Identities(ctx context.Context, userID string) ([]Identity
 		return nil, err
 	}
 
-	identities := make([]Identity, 0, len(user.AuthMethods))
+	identities := make([]authrepo.AuthMethodType, 0, len(user.AuthMethods))
 	for _, entry := range user.AuthMethods {
 		if entry.AuthMethod == nil {
 			continue
 		}
-		provider, ok := providerName(entry.AuthMethod.Type())
-		if !ok {
-			continue
+		if methodType := entry.AuthMethod.Type(); knownMethodType(methodType) {
+			identities = append(identities, methodType)
 		}
-		identities = append(identities, Identity{
-			Provider:  provider,
-			CreatedAt: entry.AuthMethod.Base().CreatedAt,
-		})
 	}
 	return identities, nil
 }
 
 // UnlinkProvider removes a linked method. A provider that is not linked is a
 // 404 even when the account has a single method; removing the only method is
-// a 409. Removing the email method also invalidates outstanding reset tokens
-// and discards any pending verification token with the method. No session
-// revocation is needed: sessions authenticate the user, not the provider.
+// a 409. Removing the email method also invalidates outstanding reset
+// tokens and discards any pending verification token with the method. No
+// session revocation is needed: sessions authenticate the user, not the
+// provider.
 func (s *AuthService) UnlinkProvider(ctx context.Context, userID, provider string) error {
 	user, err := s.users.FindByID(ctx, userID)
 	if err != nil {
@@ -80,8 +48,8 @@ func (s *AuthService) UnlinkProvider(ctx context.Context, userID, provider strin
 		return err
 	}
 
-	methodType, ok := providerMethodType(provider)
-	if !ok {
+	methodType := authrepo.AuthMethodType(provider)
+	if !knownMethodType(methodType) {
 		return ErrUnsupportedProvider
 	}
 
@@ -91,11 +59,12 @@ func (s *AuthService) UnlinkProvider(ctx context.Context, userID, provider strin
 		if entry.AuthMethod == nil {
 			continue
 		}
-		if _, recognised := providerName(entry.AuthMethod.Type()); !recognised {
+		entryType := entry.AuthMethod.Type()
+		if !knownMethodType(entryType) {
 			continue
 		}
 		linked++
-		if entry.AuthMethod.Type() == methodType {
+		if entryType == methodType {
 			target = entry.AuthMethod
 		}
 	}
@@ -109,9 +78,19 @@ func (s *AuthService) UnlinkProvider(ctx context.Context, userID, provider strin
 	if err := s.users.UnlinkAuthMethod(ctx, userID, target.Base().ID.Hex()); err != nil {
 		return err
 	}
-	if provider == providerEmail {
+	if methodType == authrepo.AuthMethodEmail {
 		_, err := s.resetTokens.InvalidateAllForUser(ctx, userID, time.Now().UTC().Add(s.cfg.PurgeRetention))
 		return err
 	}
 	return nil
+}
+
+var knownMethodTypes = map[authrepo.AuthMethodType]struct{}{
+    authrepo.AuthMethodEmail:  {},
+    authrepo.AuthMethodGoogle: {},
+}
+
+func knownMethodType(t authrepo.AuthMethodType) bool {
+    _, ok := knownMethodTypes[t]
+    return ok
 }

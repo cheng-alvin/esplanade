@@ -13,7 +13,7 @@ var ErrInvalidCredentials = errors.New("auth: invalid credentials")
 // programming or stored-data integrity faults, not user input failures.
 var (
 	ErrNilAuthMethod           = errors.New("auth: nil auth method")
-	ErrPasswordMethodKey       = errors.New("auth: password auth method must not have a key")
+	ErrEmailMethodKey          = errors.New("auth: email auth method must not have a key")
 	ErrGoogleSubjectRequired   = errors.New("auth: google auth method requires a subject")
 	ErrUnknownAuthMethod       = errors.New("auth: unknown auth method has no raw BSON")
 	ErrAuthMethodDiscriminator = errors.New("auth: auth method discriminator is not valid")

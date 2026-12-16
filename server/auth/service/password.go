@@ -36,7 +36,7 @@ func (s *AuthService) ForgotPassword(ctx context.Context, email string) error {
 		}
 		return err
 	}
-	if user.PasswordMethod() == nil {
+	if user.EmailMethod() == nil {
 		return ErrResetNotSent
 	}
 
@@ -93,7 +93,7 @@ func (s *AuthService) ResetPassword(ctx context.Context, rawToken, newPassword s
 		}
 		return err
 	}
-	if user.PasswordMethod() == nil {
+	if user.EmailMethod() == nil {
 		return ErrTokenInvalid
 	}
 

@@ -11,8 +11,8 @@ import (
 type AuthMethodType string
 
 const (
-	AuthMethodPassword AuthMethodType = "password"
-	AuthMethodGoogle   AuthMethodType = "google"
+	AuthMethodEmail  AuthMethodType = "email"
+	AuthMethodGoogle AuthMethodType = "google"
 )
 
 // AuthMethodCommon holds the fields shared by every auth method entry.
@@ -36,7 +36,7 @@ type AuthMethod interface {
 	Validate() error
 }
 
-// EmailVerificationToken is the pending verification state of a password
+// EmailVerificationToken is the pending verification state of an email
 // method. It is replaced or removed rather than retained.
 type EmailVerificationToken struct {
 	TokenHash    string    `bson:"token_hash" json:"-"`
@@ -45,22 +45,22 @@ type EmailVerificationToken struct {
 	AttemptsLeft int       `bson:"attempts_left" json:"attempts_left"`
 }
 
-// PasswordMethod is the email/password sign-in method. Password entries
+// EmailMethod is the email/password sign-in method. Email entries
 // deliberately carry no key; the account is found by email on the user.
-type PasswordMethod struct {
+type EmailMethod struct {
 	AuthMethodCommon  `bson:",inline"`
 	Hash              string                  `bson:"hash" json:"-"`
 	VerificationToken *EmailVerificationToken `bson:"verification_token,omitempty" json:"-"`
 }
 
-func (m *PasswordMethod) Type() AuthMethodType { return AuthMethodPassword }
+func (m *EmailMethod) Type() AuthMethodType { return AuthMethodEmail }
 
-func (m *PasswordMethod) Validate() error {
+func (m *EmailMethod) Validate() error {
 	if m == nil {
 		return auth.ErrNilAuthMethod
 	}
 	if m.Key != "" {
-		return auth.ErrPasswordMethodKey
+		return auth.ErrEmailMethodKey
 	}
 	return nil
 }
@@ -169,8 +169,8 @@ func (e *AuthMethodBSON) UnmarshalBSON(data []byte) error {
 }
 
 var authMethodRegistry = map[AuthMethodType]func() AuthMethod{
-	AuthMethodPassword: func() AuthMethod { return &PasswordMethod{} },
-	AuthMethodGoogle:   func() AuthMethod { return &GoogleMethod{} },
+	AuthMethodEmail:  func() AuthMethod { return &EmailMethod{} },
+	AuthMethodGoogle: func() AuthMethod { return &GoogleMethod{} },
 }
 
 // GoogleAuthMethodKey returns the globally unique lookup key for a Google
@@ -181,7 +181,7 @@ func GoogleAuthMethodKey(subject string) string {
 
 func singletonAuthMethod(kind AuthMethodType) bool {
 	switch kind {
-	case AuthMethodPassword, AuthMethodGoogle:
+	case AuthMethodEmail, AuthMethodGoogle:
 		return true
 	default:
 		return false
