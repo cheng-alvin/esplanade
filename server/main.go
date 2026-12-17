@@ -79,7 +79,9 @@ func main() {
 	userRepo := authrepo.NewUserRepository(esmongo.NewManager[authrepo.User](
 		esmongo.Collection(mongoDB, authrepo.UserCollection),
 	))
-	sessionRepo := authrepo.NewSessionRepository(esmongo.Collection(mongoDB, authrepo.SessionCollection))
+	sessionRepo := authrepo.NewSessionRepository(esmongo.NewManager[authrepo.Session](
+		esmongo.Collection(mongoDB, authrepo.SessionCollection),
+	))
 	resetRepo := authrepo.NewPasswordResetRepository(esmongo.Collection(mongoDB, authrepo.PasswordResetCollection))
 	deviceStore := devices.NewStore(esmongo.NewManager[devices.Device](
 		esmongo.Collection(mongoDB, devices.DeviceCollection),

@@ -36,8 +36,8 @@ func (s *AuthService) newSession(ctx context.Context, user *authrepo.User, devic
 		IssuedAt:         now,
 		LastRefreshedAt:  now,
 		ExpiresAt:        expiresAt,
-		PurgeAt:          expiresAt.Add(s.cfg.PurgeRetention),
 	}
+	session.PurgeAt = expiresAt.Add(s.cfg.PurgeRetention)
 	if err := s.sessions.Insert(ctx, session); err != nil {
 		return nil, err
 	}
