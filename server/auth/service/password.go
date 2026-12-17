@@ -47,9 +47,8 @@ func (s *AuthService) ForgotPassword(ctx context.Context, email string) error {
 		UserID:    user.ID(),
 		TokenHash: token.Hash(raw),
 		ExpiresAt: expiresAt,
-		CreatedAt: now,
-		PurgeAt:   expiresAt.Add(s.cfg.PurgeRetention),
 	}
+	reset.PurgeAt = expiresAt.Add(s.cfg.PurgeRetention)
 	if err := s.resetTokens.Insert(ctx, reset); err != nil {
 		return err
 	}
