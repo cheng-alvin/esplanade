@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 	"strings"
-	"time"
 
 	esmongo "github.com/cheng-alvin/esplanade/server/db/mongo"
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -24,10 +23,7 @@ const maxIdentifierLength = 256
 var ErrInvalidDeviceIdentifier = errors.New("devices: invalid device identifier")
 
 type Device struct {
-	ObjectID  bson.ObjectID `bson:"_id,omitempty"`
-	CreatedAt time.Time     `bson:"created_at"`
-	UpdatedAt time.Time     `bson:"updated_at"`
-	DeletedAt *time.Time    `bson:"deleted_at,omitempty"`
+	esmongo.BaseAudited `bson:",inline"`
 
 	UserID     bson.ObjectID `bson:"user_id"`
 	Identifier string        `bson:"identifier"`
@@ -51,14 +47,12 @@ func ValidateIdentifier(raw string) (string, error) {
 }
 
 type Store struct {
-	collection *mongo.Collection
+	manager *esmongo.Manager[Device]
 }
 
-func NewStore(collection *mongo.Collection) *Store {
-	return &Store{collection: collection}
+func NewStore(manager *esmongo.Manager[Device]) *Store {
+	return &Store{manager: manager}
 }
-
-// TODO potentially need to be abstracted into the shared MongoDB primitive package
 
 // FindDevice returns the ID of the user's non-deleted device with the supplied
 // identifier. It never creates a device; an unknown identifier returns
@@ -77,10 +71,10 @@ func (s *Store) FindDevice(ctx context.Context, userID bson.ObjectID, identifier
 	}
 
 	var found Device
-	if err := s.collection.FindOne(ctx, filter).Decode(&found); err != nil {
-		return bson.ObjectID{}, esmongo.TranslateError(err)
+	if err := s.manager.FindOne(ctx, filter, &found); err != nil {
+		return bson.ObjectID{}, err
 	}
-	return found.ObjectID, nil
+	return found.ID(), nil
 }
 
 // RegisterDevice creates a device for the user during onboarding and returns
@@ -92,16 +86,12 @@ func (s *Store) RegisterDevice(ctx context.Context, userID bson.ObjectID, identi
 		return bson.ObjectID{}, err
 	}
 
-	now := time.Now().UTC()
 	device := &Device{
-		ObjectID:   bson.NewObjectID(),
-		CreatedAt:  now,
-		UpdatedAt:  now,
 		UserID:     userID,
 		Identifier: identifier,
 	}
-	if _, err := s.collection.InsertOne(ctx, device); err != nil {
-		return bson.ObjectID{}, esmongo.TranslateError(err)
+	if err := s.manager.InsertOne(ctx, device); err != nil {
+		return bson.ObjectID{}, err
 	}
-	return device.ObjectID, nil
+	return device.ID(), nil
 }

@@ -63,7 +63,7 @@ func main() {
 		{authrepo.PasswordResetCollection, authrepo.PasswordResetToken{}.Indexes()},
 	}
 	for _, index := range indexes {
-		if _, err := mongoDB.Collection(index.collection).Indexes().CreateMany(indexCtx, index.models); err != nil {
+		if _, err := esmongo.Collection(mongoDB, index.collection).Indexes().CreateMany(indexCtx, index.models); err != nil {
 			logger.Fatal("ensuring mongo indexes", zap.String("collection", index.collection), zap.Error(err))
 		}
 	}
@@ -79,7 +79,9 @@ func main() {
 	userRepo := authrepo.NewUserRepository(esmongo.Collection(mongoDB, authrepo.UserCollection))
 	sessionRepo := authrepo.NewSessionRepository(esmongo.Collection(mongoDB, authrepo.SessionCollection))
 	resetRepo := authrepo.NewPasswordResetRepository(esmongo.Collection(mongoDB, authrepo.PasswordResetCollection))
-	deviceStore := devices.NewStore(esmongo.Collection(mongoDB, devices.DeviceCollection))
+	deviceStore := devices.NewStore(esmongo.NewManager[devices.Device](
+		esmongo.Collection(mongoDB, devices.DeviceCollection),
+	))
 
 	emailSender, err := email.NewSender(cfg, logger)
 	if err != nil {
