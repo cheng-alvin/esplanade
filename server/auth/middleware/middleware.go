@@ -65,9 +65,9 @@ func OptionalAuth(verifier *jwt.Verifier) func(http.Handler) http.Handler {
 	}
 }
 
-// RequireVerifiedEmail gates on R6's combined verified notion — a linked
-// Google account counts as verified. It must be stacked on RequireAuth; it
-// currently has no consumer (future pairing/transfer endpoints).
+// RequireVerifiedEmail passes only users with a verified email method or a
+// linked Google account, which counts as verified. It must be stacked on
+// RequireAuth; it currently has no consumer.
 func RequireVerifiedEmail(users UserFetcher) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(

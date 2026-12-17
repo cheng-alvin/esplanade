@@ -11,8 +11,8 @@ import (
 )
 
 // GoogleLogin exchanges a verified Google ID token for a session. Identity
-// comes from the sub claim; per R6 the email_verified claim is never gated
-// on, and an unknown subject whose email matches an existing account is NOT
+// comes from the sub claim; the email_verified claim is never gated on, and
+// an unknown subject whose email matches an existing account is NOT
 // auto-linked — the caller must sign in and link explicitly.
 func (s *AuthService) GoogleLogin(
 	ctx context.Context,
@@ -69,7 +69,7 @@ func (s *AuthService) GoogleLogin(
 }
 
 // LinkGoogle attaches a Google account to the authenticated user. Linking is
-// only ever explicit (R6); the Google-reported email may differ from the
+// only ever explicit; the Google-reported email may differ from the
 // account email and is kept on the Google method.
 func (s *AuthService) LinkGoogle(ctx context.Context, userID, idToken string) error {
 	identity, err := s.verifyGoogle(ctx, idToken)

@@ -23,7 +23,7 @@ var ErrTokenInvalid = errors.New("google: id token invalid")
 type Identity struct {
 	Subject       string
 	Email         string
-	EmailVerified bool // captured but not used for gating (R6)
+	EmailVerified bool // captured but deliberately never used for gating
 	Name          string
 	Picture       string
 }

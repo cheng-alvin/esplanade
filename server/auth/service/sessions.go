@@ -131,7 +131,7 @@ func (s *AuthService) Register(
 
 // Login verifies email/password credentials. Unknown accounts, accounts
 // without an email method, and wrong passwords all return the same sentinel;
-// a dummy hash verification equalizes timing (R12). A valid password for an
+// a dummy hash verification equalizes timing. A valid password for an
 // unverified email address does not issue a session.
 func (s *AuthService) Login(
 	ctx context.Context,
@@ -165,11 +165,11 @@ func (s *AuthService) Login(
 	return s.newSession(ctx, user, deviceIdentifier, userAgent)
 }
 
-// Refresh implements the rotation flow of AUTH.md §8: the presented token's
-// hash must match the session's current hash, validity is checked explicitly
-// (revocation and expiry), the rotation is a CAS so a concurrent refresh
-// cannot mint two current tokens, and any replay of a rotated-out token
-// triggers R1's revoke-everything response.
+// Refresh rotates the refresh token: the presented token's hash must match
+// the session's current hash, validity is checked explicitly (revocation and
+// expiry), the rotation is a CAS so a concurrent refresh cannot mint two
+// current tokens, and any replay of a rotated-out token revokes every session
+// of the user.
 func (s *AuthService) Refresh(ctx context.Context, refreshToken string) (*TokenPair, error) {
 	hash := token.Hash(refreshToken)
 	now := time.Now().UTC()
@@ -226,7 +226,7 @@ func (s *AuthService) Refresh(ctx context.Context, refreshToken string) (*TokenP
 	}
 }
 
-// handleReuseDetection applies R1: a rotated-out token presented again means
+// handleReuseDetection treats a rotated-out token presented again as
 // interception, so the implicated session and all of the user's other
 // sessions are revoked before the 401 is returned. Revocation errors must not
 // mask the 401.

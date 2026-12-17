@@ -70,7 +70,8 @@ type AuthService struct {
 	issuer      *jwt.Issuer
 
 	// dummyHash gives the login path a comparable cost when the account or
-	// its email method does not exist (R12).
+	// its email method does not exist, so response timing does not reveal
+	// which accounts exist.
 	dummyHash string
 }
 
@@ -132,7 +133,8 @@ func (s *AuthService) sendVerificationEmail(
 }
 
 // newVerificationToken mints a raw verification token and its persisted form.
-// The attempt budget is reserved for a future code-entry endpoint (R9).
+// The attempt budget is reserved for a future code-entry endpoint; nothing
+// decrements it yet.
 func (s *AuthService) newVerificationToken(
 	now time.Time,
 ) (string, *authrepo.EmailVerificationToken, error) {

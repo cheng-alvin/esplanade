@@ -60,7 +60,7 @@ func (s *AuthService) ForgotPassword(ctx context.Context, email string) error {
 
 // ResetPassword consumes a reset token (CAS-marked used, so a double submit
 // can only win once), sets the new password hash, and revokes every session
-// of the user (R2) — a reset invalidates any session an attacker may hold.
+// of the user, since a reset must invalidate any session an attacker may hold.
 func (s *AuthService) ResetPassword(ctx context.Context, rawToken, newPassword string) error {
 	if err := emailprovider.ValidatePassword(newPassword); err != nil {
 		return err

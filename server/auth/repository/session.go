@@ -54,7 +54,8 @@ func (Session) Indexes() []mongo.IndexModel {
 }
 
 // SessionRepository queries the sessions collection with typed filters.
-// Sessions are hard-deleted on logout, per the plan.
+// Logout hard-deletes sessions, while revoked sessions remain until their
+// purge_at expires them.
 type SessionRepository struct {
 	manager *esmongo.Manager[Session]
 }

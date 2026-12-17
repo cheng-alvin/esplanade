@@ -8,7 +8,7 @@ import (
 )
 
 // Me returns the public profile of the authenticated user. EmailVerified is
-// the R6 combined notion: a Google-linked account counts as verified.
+// true for a verified email method or a linked Google account.
 func (s *AuthService) Me(ctx context.Context, userID string) (*Profile, error) {
 	user, err := s.users.FindByID(ctx, userID)
 	if err != nil {
