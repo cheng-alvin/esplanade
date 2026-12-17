@@ -26,10 +26,19 @@ func RateLimit(requests int, window time.Duration) Middleware {
 		window = defaultRateLimitWindow
 	}
 
-	limited := httprate.LimitBy(requests, window, clientIPKey,
-		httprate.WithLimitHandler(func(w http.ResponseWriter, _ *http.Request) {
-			respond.ErrorCode(w, http.StatusTooManyRequests, "rate_limited", "too many requests; try again later")
-		}),
+	limitHandler := func(w http.ResponseWriter, _ *http.Request) {
+		respond.ErrorCode(
+			w,
+			http.StatusTooManyRequests,
+			"rate_limited",
+			"too many requests; try again later",
+		)
+	}
+	limited := httprate.LimitBy(
+		requests,
+		window,
+		clientIPKey,
+		httprate.WithLimitHandler(limitHandler),
 	)
 
 	return func(next http.Handler) http.Handler {

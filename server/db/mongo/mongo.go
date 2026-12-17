@@ -37,7 +37,10 @@ func New(ctx context.Context, cfg *config.Config) (*mongo.Client, error) {
 	}
 
 	if cfg.Env == "production" && !hasTLS(cfg.MongoURI) {
-		return nil, fmt.Errorf("%w: production environment requires a TLS-enabled connection URI", ErrConfig)
+		return nil, fmt.Errorf(
+			"%w: production environment requires a TLS-enabled connection URI",
+			ErrConfig,
+		)
 	}
 
 	clientOpts := options.Client().

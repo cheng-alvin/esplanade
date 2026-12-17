@@ -13,7 +13,10 @@ import (
 // Identities lists the user's linked authentication methods, read straight
 // off the already-loaded document. Entries preserved as UnknownMethod are
 // not reported.
-func (s *AuthService) Identities(ctx context.Context, userID string) ([]authrepo.AuthMethodType, error) {
+func (s *AuthService) Identities(
+	ctx context.Context,
+	userID string,
+) ([]authrepo.AuthMethodType, error) {
 	user, err := s.users.FindByID(ctx, userID)
 	if err != nil {
 		if errors.Is(err, esmongo.ErrNotFound) {
@@ -80,7 +83,11 @@ func (s *AuthService) UnlinkProvider(ctx context.Context, userID, provider strin
 		return err
 	}
 	if methodType == authrepo.AuthMethodEmail {
-		_, err := s.resetTokens.InvalidateAllForUser(ctx, userID, time.Now().UTC().Add(s.cfg.PurgeRetention))
+		_, err := s.resetTokens.InvalidateAllForUser(
+			ctx,
+			userID,
+			s.purgeDeadline(time.Now().UTC()),
+		)
 		return err
 	}
 	return nil

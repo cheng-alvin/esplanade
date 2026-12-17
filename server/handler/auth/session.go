@@ -19,7 +19,13 @@ func Logout(svc *service.AuthService) http.HandlerFunc {
 		var in logoutRequest
 		_ = json.NewDecoder(r.Body).Decode(&in)
 
-		if err := svc.Logout(r.Context(), userID, deviceID, in.RefreshToken); err != nil {
+		err := svc.Logout(
+			r.Context(),
+			userID,
+			deviceID,
+			in.RefreshToken,
+		)
+		if err != nil {
 			writeError(w, err)
 			return
 		}

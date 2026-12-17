@@ -3,7 +3,6 @@ package auth
 import (
 	"net/http"
 
-	authmw "github.com/cheng-alvin/esplanade/server/auth/middleware"
 	"github.com/cheng-alvin/esplanade/server/auth/service"
 	"github.com/cheng-alvin/esplanade/server/respond"
 )
@@ -16,21 +15,21 @@ func GoogleLogin(svc *service.AuthService) http.HandlerFunc {
 			return
 		}
 
-		pair, err := svc.GoogleLogin(r.Context(), in.IDToken, in.DeviceIdentifier, userAgent(r))
-		if err != nil {
-			writeError(w, err)
-			return
-		}
-		respond.JSON(w, http.StatusOK, pair)
+		pair, err := svc.GoogleLogin(
+			r.Context(),
+			in.IDToken,
+			in.DeviceIdentifier,
+			userAgent(r),
+		)
+		writeTokenPair(w, http.StatusOK, pair, err)
 	}
 }
 
 // LinkGoogle handles POST /api/v1/auth/link/google.
 func LinkGoogle(svc *service.AuthService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		userID, ok := authmw.UserIDFrom(r.Context())
+		userID, ok := requireUserID(w, r)
 		if !ok {
-			respond.ErrorCode(w, http.StatusUnauthorized, "invalid_token", "authentication required")
 			return
 		}
 
@@ -43,6 +42,10 @@ func LinkGoogle(svc *service.AuthService) http.HandlerFunc {
 			writeError(w, err)
 			return
 		}
-		respond.JSON(w, http.StatusOK, map[string]string{"status": "linked"})
+		respond.JSON(
+			w,
+			http.StatusOK,
+			map[string]string{"status": "linked"},
+		)
 	}
 }

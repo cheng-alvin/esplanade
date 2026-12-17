@@ -14,12 +14,15 @@ import (
 // comes from the sub claim; per R6 the email_verified claim is never gated
 // on, and an unknown subject whose email matches an existing account is NOT
 // auto-linked — the caller must sign in and link explicitly.
-func (s *AuthService) GoogleLogin(ctx context.Context, idToken, deviceIdentifier, userAgent string) (*TokenPair, error) {
+func (s *AuthService) GoogleLogin(
+	ctx context.Context,
+	idToken, deviceIdentifier, userAgent string,
+) (*TokenPair, error) {
 	identity, err := s.verifyGoogle(ctx, idToken)
 	if err != nil {
 		return nil, err
 	}
-	email := strings.ToLower(strings.TrimSpace(identity.Email))
+	email := normalizeGoogleEmail(identity.Email)
 
 	user, err := s.users.FindByGoogleSubject(ctx, identity.Subject)
 	switch {
@@ -73,7 +76,7 @@ func (s *AuthService) LinkGoogle(ctx context.Context, userID, idToken string) er
 	if err != nil {
 		return err
 	}
-	email := strings.ToLower(strings.TrimSpace(identity.Email))
+	email := normalizeGoogleEmail(identity.Email)
 
 	user, err := s.users.FindByID(ctx, userID)
 	if err != nil {
@@ -113,7 +116,10 @@ func (s *AuthService) LinkGoogle(ctx context.Context, userID, idToken string) er
 // verifyGoogle verifies an ID token and maps token-level failures onto the
 // API sentinel; infrastructure failures (discovery/network) propagate
 // unchanged so they surface as a 500 rather than a credential rejection.
-func (s *AuthService) verifyGoogle(ctx context.Context, rawIDToken string) (*google.Identity, error) {
+func (s *AuthService) verifyGoogle(
+	ctx context.Context,
+	rawIDToken string,
+) (*google.Identity, error) {
 	if rawIDToken == "" {
 		return nil, ErrInvalidGoogleToken
 	}
@@ -125,6 +131,12 @@ func (s *AuthService) verifyGoogle(ctx context.Context, rawIDToken string) (*goo
 		return nil, err
 	}
 	return identity, nil
+}
+
+// normalizeGoogleEmail canonicalises the address Google reports on an
+// ID token: surrounding whitespace dropped, case folded.
+func normalizeGoogleEmail(email string) string {
+	return strings.ToLower(strings.TrimSpace(email))
 }
 
 func googleDisplayName(name, email string) string {
