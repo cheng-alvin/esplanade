@@ -7,12 +7,21 @@ import (
 
 	"github.com/cheng-alvin/esplanade/server/auth/jwt"
 	authmw "github.com/cheng-alvin/esplanade/server/auth/middleware"
-	authrepo "github.com/cheng-alvin/esplanade/server/auth/repository"
 	"github.com/cheng-alvin/esplanade/server/auth/service"
 	esmongo "github.com/cheng-alvin/esplanade/server/db/mongo"
 	authh "github.com/cheng-alvin/esplanade/server/handler/auth"
 	"github.com/cheng-alvin/esplanade/server/respond"
 	"go.mongodb.org/mongo-driver/v2/mongo"
+)
+
+const (
+	healthPath = "/healthz"
+	readyPath  = "/readyz"
+
+	// authBase prefixes every auth endpoint; the narrower bases below
+	// group related endpoints under it.
+	authBase         = "/api/v1/auth"
+	authPasswordBase = authBase + "/password"
 )
 
 // readinessTimeout bounds the Mongo ping performed by /readyz — this
@@ -25,7 +34,6 @@ const readinessTimeout = 2 * time.Second
 type AuthDeps struct {
 	Service  *service.AuthService
 	Verifier *jwt.Verifier
-	Users    *authrepo.UserRepository
 }
 
 // New returns a fully configured *http.ServeMux with all application
@@ -34,8 +42,8 @@ type AuthDeps struct {
 func New(mongoClient *mongo.Client, auth AuthDeps) *http.ServeMux {
 	mux := http.NewServeMux()
 
-	mux.HandleFunc("GET /healthz", healthz)
-	mux.HandleFunc("GET /readyz", readyz(mongoClient))
+	mux.HandleFunc("GET "+healthPath, healthz)
+	mux.HandleFunc("GET "+readyPath, readyz(mongoClient))
 
 	if auth.Service != nil {
 		registerAuthRoutes(mux, auth)
@@ -44,78 +52,69 @@ func New(mongoClient *mongo.Client, auth AuthDeps) *http.ServeMux {
 	return mux
 }
 
-// registerAuthRoutes wires every /api/v1/auth route onto mux. The
-// requireAuth and optionalAuth shorthands keep each registration to the
-// pattern and handler it protects.
+// route pairs a ServeMux pattern with its handler.
+type route struct {
+	pattern string
+	handler http.Handler
+}
+
+// handleAll mounts every route on mux, wrapping each handler in mw when
+// mw is non-nil. Routes listed together therefore share one middleware.
+func handleAll(
+	mux *http.ServeMux,
+	mw func(http.Handler) http.Handler,
+	routes ...route,
+) {
+	for _, rt := range routes {
+		h := rt.handler
+		if mw != nil {
+			h = mw(h)
+		}
+		mux.Handle(rt.pattern, h)
+	}
+}
+
+// registerAuthRoutes mounts the auth endpoints, grouped by the middleware
+// they share: open, token-required, and optionally authenticated.
 func registerAuthRoutes(mux *http.ServeMux, auth AuthDeps) {
 	svc := auth.Service
-	requireAuth := authmw.RequireAuth(auth.Verifier)
-	optionalAuth := authmw.OptionalAuth(auth.Verifier)
 
-	// Credentials and sessions.
-	mux.HandleFunc(
-		"POST /api/v1/auth/register",
-		authh.Register(svc),
-	)
-	mux.HandleFunc(
-		"POST /api/v1/auth/login",
-		authh.Login(svc),
-	)
-	mux.HandleFunc(
-		"POST /api/v1/auth/refresh",
-		authh.Refresh(svc),
-	)
-	mux.Handle(
-		"POST /api/v1/auth/logout",
-		requireAuth(authh.Logout(svc)),
-	)
-	mux.Handle(
-		"POST /api/v1/auth/logout-all",
-		requireAuth(authh.LogoutAll(svc)),
-	)
-	mux.Handle(
-		"GET /api/v1/auth/me",
-		requireAuth(authh.Me(svc)),
+	handleAll(mux, nil,
+		route{"POST " + authBase + "/register", authh.Register(svc)},
+		route{"POST " + authBase + "/login", authh.Login(svc)},
+		route{"POST " + authBase + "/refresh", authh.Refresh(svc)},
+		route{"GET " + authBase + "/verify-email", authh.VerifyEmail(svc)},
+		route{"POST " + authBase + "/google", authh.GoogleLogin(svc)},
+		route{
+			"POST " + authPasswordBase + "/forgot",
+			authh.ForgotPassword(svc),
+		},
+		route{
+			"POST " + authPasswordBase + "/reset",
+			authh.ResetPassword(svc),
+		},
 	)
 
-	// Email verification.
-	mux.HandleFunc(
-		"GET /api/v1/auth/verify-email",
-		authh.VerifyEmail(svc),
-	)
-	mux.Handle(
-		"POST /api/v1/auth/resend-verification",
-		optionalAuth(authh.ResendVerification(svc)),
-	)
-
-	// Password reset.
-	mux.HandleFunc(
-		"POST /api/v1/auth/password/forgot",
-		authh.ForgotPassword(svc),
-	)
-	mux.HandleFunc(
-		"POST /api/v1/auth/password/reset",
-		authh.ResetPassword(svc),
+	handleAll(mux, authmw.RequireAuth(auth.Verifier),
+		route{"POST " + authBase + "/logout", authh.Logout(svc)},
+		route{"POST " + authBase + "/logout-all", authh.LogoutAll(svc)},
+		route{"GET " + authBase + "/me", authh.Me(svc)},
+		route{"GET " + authBase + "/identities", authh.Identities(svc)},
+		route{
+			"DELETE " + authBase + "/providers/{provider}",
+			authh.UnlinkProvider(svc),
+		},
+		route{
+			"POST " + authBase + "/link/google",
+			authh.LinkGoogle(svc),
+		},
 	)
 
-	// Linked providers.
-	mux.Handle(
-		"GET /api/v1/auth/identities",
-		requireAuth(authh.Identities(svc)),
-	)
-	mux.Handle(
-		"DELETE /api/v1/auth/providers/{provider}",
-		requireAuth(authh.UnlinkProvider(svc)),
-	)
-
-	// Google sign-in and linking.
-	mux.HandleFunc(
-		"POST /api/v1/auth/google",
-		authh.GoogleLogin(svc),
-	)
-	mux.Handle(
-		"POST /api/v1/auth/link/google",
-		requireAuth(authh.LinkGoogle(svc)),
+	handleAll(mux, authmw.OptionalAuth(auth.Verifier),
+		route{
+			"POST " + authBase + "/resend-verification",
+			authh.ResendVerification(svc),
+		},
 	)
 }
 

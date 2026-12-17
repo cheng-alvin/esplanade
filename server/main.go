@@ -90,21 +90,9 @@ func main() {
 	mux := router.New(mongoClient, router.AuthDeps{
 		Service:  authService,
 		Verifier: jwt.NewVerifier(cfg.JWTSecret),
-		Users:    repos.users,
 	})
-	handler := middleware.Chain(
-		mux,
-		middleware.RequestID,
-		middleware.Logging(logger),
-		middleware.Recovery(logger),
-		middleware.CORS(cfg.CORSOrigins),
-		middleware.RateLimit(
-			cfg.RateLimitRequests,
-			cfg.RateLimitWindow,
-		),
-	)
 
-	srv := newHTTPServer(cfg, handler)
+	srv := newHTTPServer(cfg, newHandler(cfg, logger, mux))
 
 	errCh := make(chan error, 1)
 	go func() {
@@ -226,6 +214,26 @@ func buildRepositories(db *mongo.Database) repositories {
 		resetTokens: resetRepo,
 		devices:     deviceStore,
 	}
+}
+
+// newHandler wraps mux in the global middleware chain. Order matters:
+// the first entry is the outermost wrapper.
+func newHandler(
+	cfg *config.Config,
+	logger *zap.Logger,
+	mux http.Handler,
+) http.Handler {
+	return middleware.Chain(
+		mux,
+		middleware.RequestID,
+		middleware.Logging(logger),
+		middleware.Recovery(logger),
+		middleware.CORS(cfg.CORSOrigins),
+		middleware.RateLimit(
+			cfg.RateLimitRequests,
+			cfg.RateLimitWindow,
+		),
+	)
 }
 
 // newHTTPServer assembles the server with its timeouts and header cap.
