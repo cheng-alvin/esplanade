@@ -1,6 +1,6 @@
 // Package repository holds the auth domain's Mongo documents and typed
-// queries. Queries call the mongo-driver directly; filters are always built
-// internally from typed parameters — never from raw client input.
+// queries. Data access builds on the shared Mongo primitives; filters are
+// always built internally from typed parameters — never from raw client input.
 package repository
 
 import (
@@ -13,39 +13,21 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
-/// ------------------------------------------------------------------
-
-// TODO ensue MongoDB calls within this file is updated with new changes
-// to the repository package as seen in the recent PR (already merged)
-
-// TODO this file repository **has not** been reviewed completely
-
-/// ------------------------------------------------------------------
-
 // UserCollection is the Mongo collection holding user documents.
 const UserCollection = "users"
 
 type User struct {
-	ObjectID    bson.ObjectID `bson:"_id"`
-	Email       string        `bson:"email"`
-	DisplayName string        `bson:"display_name"`
-	AvatarURL   *string       `bson:"avatar_url"`
+	esmongo.BaseAudited `bson:",inline"`
+
+	Email       string  `bson:"email"`
+	DisplayName string  `bson:"display_name"`
+	AvatarURL   *string `bson:"avatar_url"`
 
 	DeviceIDs   []string `bson:"device_ids,omitempty"`
 	DeviceCount int      `bson:"device_count"`
 
-	CreatedAt time.Time `bson:"created_at"`
-	UpdatedAt time.Time `bson:"updated_at"`
-
 	AuthMethods []AuthMethodBSON `bson:"auth_methods,omitempty"`
 }
-
-// User carries its audit fields directly so the persisted schema matches the
-// design exactly.
-func (u *User) SetID(id bson.ObjectID)   { u.ObjectID = id }
-func (u *User) ID() bson.ObjectID        { return u.ObjectID }
-func (u *User) SetCreatedAt(t time.Time) { u.CreatedAt = t }
-func (u *User) SetUpdatedAt(t time.Time) { u.UpdatedAt = t }
 
 func (u *User) EmailMethod() *EmailMethod {
 	for _, entry := range u.AuthMethods {
@@ -102,35 +84,29 @@ func (User) Indexes() []mongo.IndexModel {
 // duplicate-key error from the unique email / auth-method key indexes surfaces
 // as esmongo.ErrConflict via TranslateError.
 type UserRepository struct {
-	collection *mongo.Collection
+	manager *esmongo.Manager[User]
 }
 
-func NewUserRepository(collection *mongo.Collection) *UserRepository {
-	return &UserRepository{collection: collection}
+func NewUserRepository(manager *esmongo.Manager[User]) *UserRepository {
+	return &UserRepository{manager: manager}
 }
 
 func (r *UserRepository) Insert(ctx context.Context, user *User) error {
-	user.SetID(bson.NewObjectID())
 	now := time.Now().UTC()
-	user.SetCreatedAt(now)
-	user.SetUpdatedAt(now)
 	for _, entry := range user.AuthMethods {
 		if err := prepareAuthMethod(entry.AuthMethod, now); err != nil {
 			return err
 		}
 	}
-	if _, err := r.collection.InsertOne(ctx, user); err != nil {
-		return esmongo.TranslateError(err)
-	}
-	return nil
+	return r.manager.InsertOne(ctx, user)
 }
 
 func (r *UserRepository) FindByID(ctx context.Context, id string) (*User, error) {
-	oid, err := objectID(id)
-	if err != nil {
+	var user User
+	if err := r.manager.FindByID(ctx, id, &user); err != nil {
 		return nil, err
 	}
-	return r.findOne(ctx, bson.M{"_id": oid})
+	return &user, nil
 }
 
 func (r *UserRepository) FindByEmail(ctx context.Context, email string) (*User, error) {
@@ -156,8 +132,8 @@ func (r *UserRepository) FindByVerificationTokenHash(ctx context.Context, hash s
 
 func (r *UserRepository) findOne(ctx context.Context, filter bson.M) (*User, error) {
 	var user User
-	if err := r.collection.FindOne(ctx, scoped(filter)).Decode(&user); err != nil {
-		return nil, esmongo.TranslateError(err)
+	if err := r.manager.FindOne(ctx, scoped(filter), &user); err != nil {
+		return nil, err
 	}
 	return &user, nil
 }
@@ -166,7 +142,7 @@ func (r *UserRepository) findOne(ctx context.Context, filter bson.M) (*User, err
 // filter rejects a duplicate key or, for singleton kinds, a second entry of the
 // same kind; both surface as esmongo.ErrConflict.
 func (r *UserRepository) LinkAuthMethod(ctx context.Context, userID string, method AuthMethod) error {
-	oid, err := objectID(userID)
+	oid, err := esmongo.ParseObjectID(userID)
 	if err != nil {
 		return err
 	}
@@ -193,7 +169,7 @@ func (r *UserRepository) LinkAuthMethod(ctx context.Context, userID string, meth
 		filter["$nor"] = guards
 	}
 
-	res, err := r.collection.UpdateOne(ctx, scoped(filter), bson.M{
+	res, err := r.manager.Collection().UpdateOne(ctx, scoped(filter), bson.M{
 		"$push": bson.M{"auth_methods": AuthMethodBSON{AuthMethod: method}},
 		"$set":  bson.M{"updated_at": now},
 	})
@@ -211,16 +187,16 @@ func (r *UserRepository) LinkAuthMethod(ctx context.Context, userID string, meth
 // means the id is not present. The update deliberately does not touch
 // updated_at: any other change would hide the no-such-entry case.
 func (r *UserRepository) UnlinkAuthMethod(ctx context.Context, userID, methodID string) error {
-	uoid, err := objectID(userID)
+	uoid, err := esmongo.ParseObjectID(userID)
 	if err != nil {
 		return err
 	}
-	moid, err := objectID(methodID)
+	moid, err := esmongo.ParseObjectID(methodID)
 	if err != nil {
 		return err
 	}
 
-	res, err := r.collection.UpdateOne(ctx,
+	res, err := r.manager.Collection().UpdateOne(ctx,
 		scoped(bson.M{"_id": uoid, "auth_methods.1": bson.M{"$exists": true}}),
 		bson.M{"$pull": bson.M{"auth_methods": bson.M{"id": moid}}})
 	if err != nil {
@@ -238,12 +214,12 @@ func (r *UserRepository) UnlinkAuthMethod(ctx context.Context, userID, methodID 
 // SetPasswordHash replaces the email method's hash. A zero match means the
 // user has no email method.
 func (r *UserRepository) SetPasswordHash(ctx context.Context, userID, passwordHash string) error {
-	oid, err := objectID(userID)
+	oid, err := esmongo.ParseObjectID(userID)
 	if err != nil {
 		return err
 	}
 
-	res, err := r.collection.UpdateOne(ctx,
+	res, err := r.manager.Collection().UpdateOne(ctx,
 		scoped(bson.M{"_id": oid, "auth_methods.method": AuthMethodEmail}),
 		bson.M{"$set": bson.M{
 			"auth_methods.$[m].hash": passwordHash,
@@ -261,17 +237,17 @@ func (r *UserRepository) SetPasswordHash(ctx context.Context, userID, passwordHa
 
 // TouchAuthMethod records a successful sign-in on the entry with the given id.
 func (r *UserRepository) TouchAuthMethod(ctx context.Context, userID, methodID string) error {
-	uoid, err := objectID(userID)
+	uoid, err := esmongo.ParseObjectID(userID)
 	if err != nil {
 		return err
 	}
-	moid, err := objectID(methodID)
+	moid, err := esmongo.ParseObjectID(methodID)
 	if err != nil {
 		return err
 	}
 
 	now := time.Now().UTC()
-	res, err := r.collection.UpdateOne(ctx,
+	res, err := r.manager.Collection().UpdateOne(ctx,
 		scoped(bson.M{"_id": uoid, "auth_methods.id": moid}),
 		bson.M{"$set": bson.M{
 			"auth_methods.$[m].last_used_at": now,
@@ -290,12 +266,12 @@ func (r *UserRepository) TouchAuthMethod(ctx context.Context, userID, methodID s
 // SetVerificationToken stores a pending verification token on the email
 // method.
 func (r *UserRepository) SetVerificationToken(ctx context.Context, userID string, tok *EmailVerificationToken) error {
-	oid, err := objectID(userID)
+	oid, err := esmongo.ParseObjectID(userID)
 	if err != nil {
 		return err
 	}
 
-	res, err := r.collection.UpdateOne(ctx,
+	res, err := r.manager.Collection().UpdateOne(ctx,
 		scoped(bson.M{"_id": oid, "auth_methods.method": AuthMethodEmail}),
 		bson.M{"$set": bson.M{
 			"auth_methods.$[m].verification_token": tok,
@@ -314,12 +290,12 @@ func (r *UserRepository) SetVerificationToken(ctx context.Context, userID string
 // MarkEmailVerified marks the email method verified and clears its pending
 // token.
 func (r *UserRepository) MarkEmailVerified(ctx context.Context, userID string) error {
-	oid, err := objectID(userID)
+	oid, err := esmongo.ParseObjectID(userID)
 	if err != nil {
 		return err
 	}
 
-	res, err := r.collection.UpdateOne(ctx,
+	res, err := r.manager.Collection().UpdateOne(ctx,
 		scoped(bson.M{"_id": oid, "auth_methods.method": AuthMethodEmail}),
 		bson.M{
 			"$set":   bson.M{"auth_methods.$[m].verified": true, "updated_at": time.Now().UTC()},

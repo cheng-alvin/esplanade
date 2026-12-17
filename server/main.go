@@ -76,7 +76,9 @@ func main() {
 		logger.Warn("google client id not configured; google sign-in will be unavailable")
 	}
 
-	userRepo := authrepo.NewUserRepository(esmongo.Collection(mongoDB, authrepo.UserCollection))
+	userRepo := authrepo.NewUserRepository(esmongo.NewManager[authrepo.User](
+		esmongo.Collection(mongoDB, authrepo.UserCollection),
+	))
 	sessionRepo := authrepo.NewSessionRepository(esmongo.Collection(mongoDB, authrepo.SessionCollection))
 	resetRepo := authrepo.NewPasswordResetRepository(esmongo.Collection(mongoDB, authrepo.PasswordResetCollection))
 	deviceStore := devices.NewStore(esmongo.NewManager[devices.Device](
