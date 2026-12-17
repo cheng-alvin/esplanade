@@ -46,7 +46,9 @@ func writeError(w http.ResponseWriter, err error) {
 		respond.ErrorCode(w, http.StatusBadRequest, "unsupported_provider", "unsupported provider")
 	case errors.Is(err, devices.ErrInvalidDeviceIdentifier):
 		respond.ErrorCode(w, http.StatusBadRequest, "invalid_device_identifier", "invalid device identifier")
-	case errors.Is(err, service.ErrUserNotFound), errors.Is(err, esmongo.ErrNotFound):
+	case errors.Is(err, service.ErrUserNotFound),
+		errors.Is(err, esmongo.ErrNotFound),
+		errors.Is(err, esmongo.ErrInvalidID):
 		respond.ErrorCode(w, http.StatusNotFound, "not_found", "not found")
 	default:
 		respond.ErrorCode(w, http.StatusInternalServerError, "internal_error", "internal server error")
