@@ -21,7 +21,8 @@ const (
 )
 
 type Session struct {
-	ObjectID          bson.ObjectID `bson:"_id"`
+	esmongo.BaseAudited `bson:",inline"`
+
 	UserID            bson.ObjectID `bson:"user_id"`
 	DeviceID          bson.ObjectID `bson:"device_id"`
 	RefreshTokenHash  string        `bson:"refresh_token_hash"`
@@ -32,11 +33,7 @@ type Session struct {
 	ExpiresAt         time.Time     `bson:"expires_at"`
 	RevokedAt         *time.Time    `bson:"revoked_at,omitempty"`
 	RevokedReason     *string       `bson:"revoked_reason,omitempty"`
-	PurgeAt           time.Time     `bson:"purge_at"`
 }
-
-func (s *Session) SetID(id bson.ObjectID) { s.ObjectID = id }
-func (s *Session) ID() bson.ObjectID      { return s.ObjectID }
 
 func (Session) CollectionName() string { return SessionCollection }
 
@@ -52,27 +49,23 @@ func (Session) Indexes() []mongo.IndexModel {
 // SessionRepository queries the sessions collection with typed filters.
 // Sessions are hard-deleted on logout, per the plan.
 type SessionRepository struct {
-	collection *mongo.Collection
+	manager *esmongo.Manager[Session]
 }
 
-func NewSessionRepository(collection *mongo.Collection) *SessionRepository {
-	return &SessionRepository{collection: collection}
+func NewSessionRepository(manager *esmongo.Manager[Session]) *SessionRepository {
+	return &SessionRepository{manager: manager}
 }
 
 func (r *SessionRepository) Insert(ctx context.Context, session *Session) error {
-	session.SetID(bson.NewObjectID())
-	if _, err := r.collection.InsertOne(ctx, session); err != nil {
-		return esmongo.TranslateError(err)
-	}
-	return nil
+	return r.manager.InsertOne(ctx, session)
 }
 
 func (r *SessionRepository) FindByID(ctx context.Context, id string) (*Session, error) {
-	oid, err := objectID(id)
-	if err != nil {
+	var session Session
+	if err := r.manager.FindByID(ctx, id, &session); err != nil {
 		return nil, err
 	}
-	return r.findOne(ctx, bson.M{"_id": oid})
+	return &session, nil
 }
 
 func (r *SessionRepository) FindByRefreshTokenHash(ctx context.Context, hash string) (*Session, error) {
@@ -85,8 +78,8 @@ func (r *SessionRepository) FindByPreviousTokenHash(ctx context.Context, hash st
 
 func (r *SessionRepository) findOne(ctx context.Context, filter bson.M) (*Session, error) {
 	var session Session
-	if err := r.collection.FindOne(ctx, filter).Decode(&session); err != nil {
-		return nil, esmongo.TranslateError(err)
+	if err := r.manager.FindOne(ctx, filter, &session); err != nil {
+		return nil, err
 	}
 	return &session, nil
 }
@@ -95,12 +88,12 @@ func (r *SessionRepository) findOne(ctx context.Context, filter bson.M) (*Sessio
 // matches expectedRefreshHash. A false return means a concurrent rotation won
 // the race.
 func (r *SessionRepository) Rotate(ctx context.Context, id, expectedRefreshHash, newRefreshHash string, expiresAt, purgeAt time.Time) (bool, error) {
-	oid, err := objectID(id)
+	oid, err := esmongo.ParseObjectID(id)
 	if err != nil {
 		return false, err
 	}
 
-	res, err := r.collection.UpdateMany(ctx,
+	matched, err := r.manager.UpdateMany(ctx,
 		bson.M{"_id": oid, "refresh_token_hash": expectedRefreshHash},
 		bson.M{"$set": bson.M{
 			"refresh_token_hash":  newRefreshHash,
@@ -110,40 +103,33 @@ func (r *SessionRepository) Rotate(ctx context.Context, id, expectedRefreshHash,
 			"purge_at":            purgeAt,
 		}})
 	if err != nil {
-		return false, esmongo.TranslateError(err)
+		return false, err
 	}
-	return res.MatchedCount > 0, nil
+	return matched > 0, nil
 }
 
 func (r *SessionRepository) Revoke(ctx context.Context, id, reason string, purgeAt time.Time) error {
-	oid, err := objectID(id)
+	oid, err := esmongo.ParseObjectID(id)
 	if err != nil {
 		return err
 	}
 
-	res, err := r.collection.UpdateOne(ctx, bson.M{"_id": oid}, bson.M{"$set": bson.M{
+	return r.manager.UpdateOne(ctx, bson.M{"_id": oid}, bson.M{"$set": bson.M{
 		"revoked_at":     time.Now().UTC(),
 		"revoked_reason": reason,
 		"purge_at":       purgeAt,
 	}})
-	if err != nil {
-		return esmongo.TranslateError(err)
-	}
-	if res.MatchedCount == 0 {
-		return esmongo.ErrNotFound
-	}
-	return nil
 }
 
 // RevokeAllForUser revokes every not-yet-revoked session of the user. The nil
 // filter value matches both a missing and a null revoked_at.
 func (r *SessionRepository) RevokeAllForUser(ctx context.Context, userID, reason string, purgeAt time.Time) (int64, error) {
-	oid, err := objectID(userID)
+	oid, err := esmongo.ParseObjectID(userID)
 	if err != nil {
 		return 0, err
 	}
 
-	res, err := r.collection.UpdateMany(ctx,
+	matched, err := r.manager.UpdateMany(ctx,
 		bson.M{"user_id": oid, "revoked_at": nil},
 		bson.M{"$set": bson.M{
 			"revoked_at":     time.Now().UTC(),
@@ -151,40 +137,28 @@ func (r *SessionRepository) RevokeAllForUser(ctx context.Context, userID, reason
 			"purge_at":       purgeAt,
 		}})
 	if err != nil {
-		return 0, esmongo.TranslateError(err)
+		return 0, err
 	}
-	return res.MatchedCount, nil
+	return matched, nil
 }
 
 func (r *SessionRepository) Delete(ctx context.Context, id string) error {
-	oid, err := objectID(id)
-	if err != nil {
-		return err
-	}
-
-	res, err := r.collection.DeleteOne(ctx, bson.M{"_id": oid})
-	if err != nil {
-		return esmongo.TranslateError(err)
-	}
-	if res.DeletedCount == 0 {
-		return esmongo.ErrNotFound
-	}
-	return nil
+	return r.manager.DeleteByID(ctx, id)
 }
 
 func (r *SessionRepository) DeleteForUserDevice(ctx context.Context, userID, deviceID string) (int64, error) {
-	uoid, err := objectID(userID)
+	uoid, err := esmongo.ParseObjectID(userID)
 	if err != nil {
 		return 0, err
 	}
-	doid, err := objectID(deviceID)
+	doid, err := esmongo.ParseObjectID(deviceID)
 	if err != nil {
 		return 0, err
 	}
 
-	res, err := r.collection.DeleteMany(ctx, bson.M{"user_id": uoid, "device_id": doid})
+	deleted, err := r.manager.DeleteMany(ctx, bson.M{"user_id": uoid, "device_id": doid})
 	if err != nil {
-		return 0, esmongo.TranslateError(err)
+		return 0, err
 	}
-	return res.DeletedCount, nil
+	return deleted, nil
 }
