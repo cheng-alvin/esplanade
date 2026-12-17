@@ -102,11 +102,11 @@ func (r *UserRepository) Insert(ctx context.Context, user *User) error {
 }
 
 func (r *UserRepository) FindByID(ctx context.Context, id string) (*User, error) {
-	var user User
-	if err := r.manager.FindByID(ctx, id, &user); err != nil {
+	oid, err := esmongo.ParseObjectID(id)
+	if err != nil {
 		return nil, err
 	}
-	return &user, nil
+	return r.findOne(ctx, bson.M{"_id": oid})
 }
 
 func (r *UserRepository) FindByEmail(ctx context.Context, email string) (*User, error) {
