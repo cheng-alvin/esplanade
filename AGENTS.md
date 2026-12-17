@@ -1,207 +1,234 @@
 # AGENTS.md
 
-Guidance for AI coding agents working in the Esplanade repository.
+Guidance for AI coding agents working in the Esplanade repository. This file is
+self-contained: it states the rules and points to the docs and skills that hold the
+details.
 
 ## Project Overview
 
-Esplanade is a cross-platform device continuity layer spanning Windows, macOS, Linux,
-Android, and iOS. It provides file and photo transfer, clipboard sync, and device status
-monitoring, integrating with each platform's native workflows rather than locking users
-into a single ecosystem.
+Esplanade is a cross-platform, local-first device continuity layer: file and photo
+transfer, clipboard sync, and device status monitoring that plug into each platform's
+native workflows instead of locking users into one ecosystem.
 
-The project has two main components:
+What exists in the repository today:
 
-- **Go 1.23 REST API backend** — `server/`
-- **Swift multi-platform client** — `apple/`, built around a shared `EsplanadeCore`
-  package consumed by `EsplanadeiOS` and `EsplanadeMacOS`
+| Area | Path | State |
+| --- | --- | --- |
+| Go REST API | `server/` | Auth (email/password, Google, sessions, verification, password reset), a minimal devices package, Mongo data layer. No tests. |
+| Apple client | `apple/` | `EsplanadeCore` Swift package with a BLE peripheral layer; `EsplanadeiOS` and `EsplanadeMacOS` are still Xcode template apps and do not link `EsplanadeCore` yet. |
+| Agent skills | `.skills/` | Task playbooks for this repo (see below). |
 
-## Agent Skills
+The README-level picture lives in `server/docs/README.md` (backend) and
+`apple/docs/ARCHITECTURE.md` (Apple client). Docs describe the code as built; the code
+is the source of truth when they disagree, and the disagreement should be fixed.
 
-Before implementing any substantial code, inspect `.skills/` for a suitable predefined
-skill. Each skill lives in its own subdirectory with a `SKILL.md` describing when and
-how to use it (e.g. adding a server endpoint, MongoDB data access patterns). Read and
-follow applicable skills before implementation; they encode the project's established
-conventions and are the first source of truth, ahead of inferring a pattern from the
-surrounding code. When a skill's conventions and the current codebase disagree, verify
-against the codebase and update the skill rather than propagating stale guidance.
+## Repository Map
+
+```
+.skills/                 agent skills (one folder per skill, each with SKILL.md)
+apple/
+  Esplanade.xcodeproj    two app targets: EsplanadeiOS, EsplanadeMacOS
+  EsplanadeCore/         Swift package (tools 6.3, Swift 6 mode) — BLE peripheral layer
+  EsplanadeiOS/          iOS app target (SwiftUI)
+  EsplanadeMacOS/        macOS app target (SwiftUI)
+  docs/                  Apple client docs
+server/
+  main.go                startup, wiring, middleware chain, graceful shutdown
+  router/                route registration
+  handler/auth/          auth HTTP handlers, DTOs, error mapping
+  auth/                  jwt, token, middleware, providers, repository, service
+  devices/               device identifier lookup and registration
+  db/mongo/              connection, Manager[T], Base/BaseAudited, error translation
+  email/                 SMTP sender and development log sender
+  middleware/            RequestID, Logging, Recovery, CORS, RateLimit
+  config/ respond/ ctxkey/ logging/
+  docs/                  backend docs
+```
+
+## Docs and Skills
+
+Read the relevant doc or skill before changing the area it covers.
+
+| Need | Read |
+| --- | --- |
+| Backend layout, startup, middleware, config | `server/docs/ARCHITECTURE.md`, `server/docs/CONFIGURATION.md` |
+| Auth model, endpoints, flows, security rules | `server/docs/AUTHENTICATION.md` |
+| Mongo primitives and resource conventions | `server/docs/DATA_ACCESS.md` |
+| Add an HTTP endpoint | `.skills/add-server-endpoint/SKILL.md` |
+| Add or change Mongo-backed data | `.skills/mongodb-data-access/SKILL.md` |
+| Add a sign-in method (OAuth/OIDC provider, etc.) | `.skills/add-auth-method/SKILL.md` |
+| Add a BLE GATT service or characteristic | `.skills/ble-peripheral-service/SKILL.md` |
+| Apple client layout and BLE layer | `apple/docs/ARCHITECTURE.md` |
+
+Before implementing anything substantial, check `.skills/` for an applicable skill and
+follow it; skills encode the established conventions and rank ahead of inferring a
+pattern from nearby code. When a skill or doc disagrees with the code, verify against
+the code and update the skill or doc in the same change rather than propagating stale
+guidance. When a change alters behaviour a doc or skill describes, update that doc or
+skill too.
 
 ## Editor Tooling
 
-Always first check whether the built-in editor tools can perform a needed function
-before using the command line or writing a Python script. Prefer those tools for
-reading, searching, editing, and diagnosing the project. Use a command-line tool or
-script only when the editor tools are unavailable or insufficient, and only when there
-is a justifiable reason to do so.
+Check whether the built-in editor tools can perform a needed function before using the
+command line or writing a script. Prefer them for reading, searching, editing, and
+diagnosing the project. Use a command-line tool or script only when the editor tools
+are unavailable or insufficient, and for a justifiable reason.
 
 ## Execution and Validation
 
-Do not automatically run, build, lint, or test code by default. Only execute code or
-run validation commands when the human explicitly requests it.
+Do not run, build, lint, or test code by default. Execute code or validation commands
+only when the human explicitly asks. Available targets when asked: `make build`,
+`make run`, `make fmt`, `make vet`, `make clean` (all under `server/`). There is no
+test suite yet, and no test target.
 
 ## Security Outlook
 
-Esplanade treats security as a foundational constraint, not an add-on:
+Security is a foundational constraint:
 
 - **Local-first networking** — device-to-device communication is the default; nothing
-  should route through infrastructure the user doesn't control unless there's no
-  alternative.
+  routes through infrastructure the user doesn't control unless there is no alternative.
 - **End-to-end encryption** — data in transit between devices is encrypted by design,
   not opt-in.
-- **No ecosystem lock-in** — this is a security and trust property as much as a
-  product one; Esplanade should never require a proprietary cloud account or gate core
-  functionality behind a vendor's ecosystem.
+- **No ecosystem lock-in** — Esplanade never requires a proprietary cloud account or
+  gates core functionality behind a vendor's ecosystem.
 
-Agents should default to the more conservative security posture when a design choice
-isn't fully specified, and flag (rather than silently resolve) any tradeoff that weakens
-local-first or E2E guarantees.
+Default to the more conservative security posture when a design choice isn't fully
+specified, and flag (rather than silently resolve) any tradeoff that weakens local-first
+or E2E guarantees.
 
 ## Go Backend Conventions
 
-- Match existing patterns before writing new code: yaml tags on config structs,
-  `ESPLANADE_`-prefixed env overrides, the middleware chain ordering (RequestID →
-  Logging → Recovery → CORS), and the graceful shutdown sequence in `main.go`.
-- Use `respond.JSON()` / `respond.Error()` for all HTTP responses — never write raw
-  JSON.
-- MongoDB access: build on the thin `db/mongo` primitives — `esmongo.Manager[T]`
-  for the common CRUD operations on a collection, instantiated with the
-  resource's document type (raw `*mongo.Collection` stays available via
-  `Manager.Collection()`), `esmongo.Base` for document identity and
-  `esmongo.BaseAudited` for audit, soft-delete, and TTL fields. Don't grow a
-  heavier repository layer; resource packages build their own typed `bson.M`
-  filters (never from raw client input) and own soft deletes (`deleted_at`) and
-  TTL indexes.
-- Keep lookups side-effect free: a `Find*` query must not insert on a miss.
-  Split lookup from creation (`FindDevice` vs `RegisterDevice`); records are
-  created by an explicit onboarding/creation operation, not implicitly during
-  authentication.
-- Route Mongo errors through `db/mongo/errors.go`'s `TranslateError()` rather than
-  checking `mongo.Is...` directly.
-- Sentinel errors belong to the package that owns the behaviour they represent
-  (`auth.ErrInvalidCredentials`, `esmongo.ErrNotFound`) — no central errors package,
-  and no names that repeat the package (`AuthErr...`). Compare with `errors.Is`.
-- Known build gap: `go.sum` needs a local `go mod tidy` before the server compiles
-  cleanly; no test scaffolding exists yet.
+Module `github.com/cheng-alvin/esplanade/server`, `go 1.27` in `go.mod`.
 
-## Swift/iOS Conventions
+- **Match existing patterns** before writing new code: yaml tags plus `env:` tags on
+  config structs with the `ESPLANADE_` prefix, the middleware order in `main.go`
+  (`RequestID → Logging → Recovery → CORS → RateLimit`, outermost first), and the
+  graceful shutdown sequence.
+- **Responses** go through `respond.JSON`, `respond.Error`, or `respond.ErrorCode`
+  (stable `code` for clients) — never raw JSON writes.
+- **Layering:** handler (`handler/<domain>`) → service (`auth/service`) → repository
+  (`auth/repository`, `devices`) → `esmongo.Manager[T]`. Handlers decode, call the
+  service, and translate sentinel errors via the package's `errorMappings` table.
+- **Dependency wiring is explicit:** build in `main.go`, pass down through
+  `router.New`, close over in handler constructors (`func X(svc *service.AuthService)
+  http.HandlerFunc`). No package-level globals for clients, stores, or config.
+- **MongoDB:** build on the thin `db/mongo` primitives — `esmongo.Manager[T]`, `Base`,
+  `BaseAudited`. Resource packages build typed `bson.M` filters from typed parameters
+  (never from raw client input), own soft deletes (`deleted_at`) and TTL (`purge_at`),
+  and declare `CollectionName()` and `Indexes()`; new collections are registered in
+  `main.go`'s `ensureIndexes`. Don't add domain methods to `Manager`.
+- **Lookups are side-effect free:** a `Find*` never inserts on a miss. Split lookup from
+  creation (`FindDevice` vs `RegisterDevice`); records are created by an explicit
+  operation, not implicitly during authentication.
+- **Errors:** route Mongo driver errors through `esmongo.TranslateError`. Sentinel
+  errors belong to the package that owns the behaviour (`auth.ErrInvalidCredentials`,
+  `esmongo.ErrNotFound`, `service.ErrTokenInvalid`) — no central errors package, no
+  names that repeat the package. Compare with `errors.Is`. Never put internal error
+  text in a response.
+- **Secrets:** `ESPLANADE_MONGO_URI`, `ESPLANADE_JWT_SECRET`, and SMTP credentials come
+  from the environment or a secret store, never from committed files or logs. Tokens
+  are stored only as SHA-256 hashes.
+- **Known gaps (don't paper over them):** nothing registers devices yet, so session
+  issuance cannot succeed for a fresh account (see `server/docs/AUTHENTICATION.md`);
+  `server/Dockerfile` builds with `golang:1.23` while `go.mod` says `go 1.27`; there
+  are no automated tests.
 
-- BLE code uses `@MainActor` isolation throughout — preserve that when extending
-  `PeripheralServiceManager`, `PeripheralService`, or `PeripheralCharacteristic`.
-- iOS design philosophy: deliberate minimalism. No filler UI (quick actions, stat cards,
-  tips banners); favor native iOS interaction patterns; embrace empty space rather than
-  filling it.
-- Carry the "What → Where" interaction model (select content, then select a
-  destination device) into other screens where it fits, rather than reinventing the flow
-  per-feature.
+## Swift Conventions
+
+- BLE code is `@MainActor`-isolated throughout; preserve that when extending
+  `PeripheralServiceManager`, `PeripheralService`, `PeripheralCharacteristic`, or
+  `BasePeripheralCharacteristic`.
+- `EsplanadeCore` builds in Swift 6 language mode; the app targets use
+  `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`. Keep new core code strict-concurrency
+  clean. Core types are currently internal — add `public` deliberately when an app
+  target needs a type.
+- Use `os.Logger` with subsystem `com.cheng-alvin.EsplanadeCore` and a per-component
+  category; no `print`.
+- iOS design philosophy: deliberate minimalism. No filler UI (quick actions, stat
+  cards, tips banners); favor native iOS interaction patterns; embrace empty space.
+- Carry the "What → Where" interaction model (select content, then select a destination
+  device) into other screens where it fits instead of reinventing the flow per feature.
+- The app targets use Xcode file-system-synchronized groups: files added under
+  `EsplanadeiOS/` or `EsplanadeMacOS/` join the target automatically, so don't edit
+  `project.pbxproj` to add source files.
 
 ## Coding Style: Comments
 
-Keep comments to a minimum. They exist for documentation and for the few cases below,
-not as a running narration of what the code does.
+Keep comments to a minimum. They document, and cover the few cases below; they are not
+a running narration of the code.
 
 - **Documentation comments** (Go doc comments, Swift `///`) go on exported or public
   declarations whose purpose, parameters, or behavior isn't clear from the signature.
-  Keep them short, and don't write one that only restates the name.
+  Keep them short; never restate the name.
 - **In function bodies, comment only when:**
-  1. the code does something that isn't obvious from reading it (a hidden side effect,
-     an unusual edge case, a rejected simpler approach, or an ordering or concurrency
+  1. the code does something not obvious from reading it (a hidden side effect, an
+     unusual edge case, a rejected simpler approach, an ordering or concurrency
      requirement), explaining _why_;
-  2. something is unfinished, marked with `TODO`; or
+  2. something is unfinished, marked `TODO`; or
   3. something is critically important, such as a constraint where a mistake would
      cause a security flaw, data loss, or a hard-to-find bug.
-- **Do not** comment anything else, especially what the next line obviously does
-  (`// increment counter`, `// loop over items`).
-- Tooling directives (`//nolint`, `// MARK:`) are not commentary and are exempt.
-- If a comment would only explain _what_ is happening, it belongs in the chat response
-  to the user, a docs markdown file, or a relevant skill — not in the source file.
+- **Do not** comment what the next line obviously does.
+- Tooling directives (`//nolint`, `// MARK:`) are exempt.
+- A comment that would only explain _what_ is happening belongs in the chat response, a
+  docs file, or a skill — not in source.
 - When editing existing code, remove drive-by explanatory comments that no longer earn
   their place; don't leave stale commentary behind.
-- Prefer making code self-explanatory (clear naming, small functions) over compensating
-  with a comment.
+- Prefer self-explanatory code (clear naming, small functions) over compensating
+  comments.
 
 ## Code Quality and Reviewability
 
-Every change an agent produces is read by a human reviewer. Write code that is clean,
-consistent, and easy to review, so the reviewer's time goes to design and correctness
-rather than style corrections. Treat every styling and convention guideline in this
-file (and in `.skills/`) as a requirement, not a suggestion.
+Every change is read by a human reviewer. Treat every convention in this file and in
+`.skills/` as a requirement, not a suggestion.
 
-- **Follow all applicable guidelines.** Do not leave a convention for the reviewer to
-  enforce. If a change touches Go or Swift code, it must satisfy the matching
-  conventions section, the comment policy, and any relevant skill.
-- **Self-review before handing off.** Re-read the full diff as a reviewer would. Remove
-  dead code, unused imports, debug output, and leftover or stale commentary, and fix
-  any style violations before presenting the work.
-- **Write code already formatted.** Match standard formatting (`gofmt` for Go, standard
-  Swift style for Swift) as you write, so diffs contain only meaningful changes. This
-  does not require running a formatter; see Execution and Validation.
-- **Keep code concise.** Prefer short, direct lines and small functions. Wrap long
-  expressions instead of letting lines sprawl, and drop unnecessary variables, wrappers,
-  and abstraction layers. Concise does not mean cryptic: choose clarity over cleverness.
-- **Keep diffs focused.** Do not mix formatting churn, drive-by refactors, or unrelated
-  edits into a change. Anything outside the task's scope belongs in its own branch.
-- **Flag uncertainty instead of guessing.** If a requirement is ambiguous, or two
-  guidelines appear to conflict, say so in the chat response rather than silently
-  picking an interpretation.
+- **Follow all applicable guidelines.** Don't leave a convention for the reviewer to
+  enforce.
+- **Self-review before handing off.** Re-read the full diff as a reviewer would; remove
+  dead code, unused imports, debug output, and stale commentary.
+- **Write code already formatted** (`gofmt` style for Go, standard Swift style) without
+  running a formatter; see Execution and Validation.
+- **Keep code concise.** Short direct lines, small functions; wrap long expressions;
+  drop unnecessary variables, wrappers, and abstraction layers. Clarity over cleverness.
+- **Keep diffs focused.** No formatting churn, drive-by refactors, or unrelated edits.
+- **Flag uncertainty instead of guessing.** If a requirement is ambiguous or two
+  guidelines conflict, say so in the chat response.
 
 ## Dependencies: Prefer Established Libraries
 
-Do not hand-roll functionality that an established library or the platform's own
-framework already provides. Agents can produce code that looks correct but is subtly
-wrong, especially in areas such as cryptography, parsing, encoding, concurrency
-primitives, networking protocols, and date/time handling. Mature dependencies have been
-widely tested and audited, and are far more trustworthy than freshly generated code.
+Don't hand-roll what an established library or platform framework provides —
+cryptography, parsing, encoding, concurrency primitives, networking protocols, and
+date/time handling in particular.
 
-- **Look before you write.** Before implementing any non-trivial utility, check in this
-  order: the language's standard library, the platform's frameworks (e.g. Go's standard
-  library, Apple's CryptoKit and Network frameworks), then widely adopted third-party
-  libraries.
-- **Reuse what the project already depends on.** If an existing dependency (e.g. `zap`,
-  `uuid`, `yaml.v3`) covers the need, use it rather than adding a second library for the
-  same job.
-- **Vet every new dependency.** It should be actively maintained, widely adopted,
-  permissively licensed, and light on transitive dependencies. The Security Outlook
-  applies: never add a dependency that requires a proprietary cloud account or routes
-  data through third-party infrastructure, and flag any that weakens local-first or E2E
-  guarantees.
-- **Make additions visible.** Declare the dependency in `go.mod` or `Package.swift`, and
-  state its name, purpose, and why it was chosen over alternatives in the chat response
-  so the reviewer can evaluate it. Leave running `go mod tidy` or package resolution to
-  the human unless explicitly asked; see Execution and Validation.
-- **Hand-roll only with a reason.** Custom implementations are acceptable when no
-  suitable library exists, or when a dependency would be disproportionate to a few lines
-  of straightforward code. Say why in the chat response.
+- **Look before you write:** standard library, then platform frameworks (Go stdlib;
+  Apple CryptoKit, Network, CoreBluetooth), then widely adopted third-party libraries.
+- **Reuse what the project already depends on.** Current server dependencies:
+  `argon2id` (password hashing), `env/v11` (env config), `go-oidc/v3` (Google ID
+  tokens), `httprate` (rate limiting), `golang-jwt/jwt/v5` (access tokens), `uuid`,
+  `go-mail` (SMTP), `mongo-driver/v2`, `zap` (logging), `yaml.v3`.
+- **Vet every new dependency:** actively maintained, widely adopted, permissively
+  licensed, few transitive dependencies. Never add one that requires a proprietary cloud
+  account or routes data through third-party infrastructure; flag any that weakens
+  local-first or E2E guarantees.
+- **Make additions visible:** declare it in `go.mod` or `Package.swift`, and state its
+  name, purpose, and why it beat the alternatives in the chat response. Leave
+  `go mod tidy` and package resolution to the human unless asked.
+- **Hand-roll only with a reason**, stated in the chat response.
 
 ## Branching & PR Policy for Agent Output
 
-Agent-generated code must be developed on a dedicated task-grouped branch. The
-`vibes/` prefix is optional; it is not required for agent-generated work.
+Agent-generated code goes on a dedicated task-grouped branch; the `vibes/` prefix is
+optional.
 
-- Break work into small, focused branches and pull requests. Each pull request should
-  represent a discrete, reviewable change; do not bundle unrelated concerns into one
-  branch merely because they are part of the same larger effort.
-- For dependent changes, agents may use GitHub stacked pull requests. The bottom branch
-  should target the trunk (usually `main`), and each subsequent branch should target the
-  branch immediately below it. Keep each layer independently reviewable, with lower
-  branches containing foundational changes and higher branches containing changes that
-  depend on them. Stacked pull requests must be merged from the bottom up.
+- Break work into small, focused branches and pull requests, each a discrete reviewable
+  change.
+- For dependent changes, use stacked pull requests: the bottom branch targets the trunk
+  (usually `main`), each next branch targets the one below it, lower branches hold
+  foundations, and the stack merges bottom-up.
 
-Use a descriptive task name as the branch group and use slash-separated names
-for related branches. Reserve the `main` subbranch as the base branch for each
-task group. For example:
+Name branches `<task>/<topic>` with a reserved `<task>/main` base for the task group,
+e.g. `mongo-implementation/main`, `mongo-implementation/indexes`. Git cannot hold both
+`task` and `task/...`, so the task name is a namespace only; feature branches are based
+on `<task>/main` and never replace it.
 
-- `mongo-implementation/main` is the base branch for the task group.
-- `mongo-implementation/config-error-handling` is a focused branch based on that
-  task group.
-- `mongo-implementation/indexes` is another focused branch in the same group.
-
-This convention is supported by standard Git branch references. However, Git treats `/`
-as a hierarchy separator: a branch named `mongo-implementation` cannot coexist with
-branches named `mongo-implementation/...`. Reserve the task name as a namespace and use
-`mongo-implementation/main` as its base branch instead. Feature branches should be based
-on the reserved `main` subbranch and should not replace it.
-
-Agents must not push agent-generated commits directly to `main` or to a human-owned
-feature branch. Keep agent work on the task-grouped branch until a human reviews it.
-
-After human review, the human reviewer decides whether to rename, merge, or otherwise
-reorganize the branch.
+Never push agent-generated commits directly to `main` or to a human-owned feature
+branch. After human review, the human decides whether to rename, merge, or reorganize.

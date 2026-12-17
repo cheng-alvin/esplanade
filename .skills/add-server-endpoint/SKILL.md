@@ -1,150 +1,107 @@
 ---
 name: add-server-endpoint
 description: >
-  Add a new HTTP endpoint to the Esplanade Go backend server (server/).
-  Use whenever the user wants to create, add, or wire up an API route,
-  REST endpoint, or HTTP handler — including when they just describe a
-  resource needing HTTP access (e.g. "devices need a list endpoint",
-  "let the client fetch transfer status") without using the words
-  "endpoint" or "route" explicitly. If the endpoint also needs to read
-  or write data, pair this with the mongodb-data-access skill for the
-  persistence side.
+  Add or change an HTTP endpoint in the Esplanade Go backend (server/): a new
+  route, handler, request DTO, or error response. Use whenever the user wants to
+  expose something over the API, wire up a route, add a REST endpoint, return a
+  new error code, or says things like "the client needs to fetch X", "add a
+  GET /something", "let devices call Y", even if they never say "endpoint" or
+  "route". Covers the handler, service call, error mapping, and router
+  registration. Pair with mongodb-data-access when the endpoint stores or reads
+  data, and with add-auth-method when it is a new sign-in method.
 ---
 
 # Add Server Endpoint
 
-This skill adds new HTTP API endpoints to the Esplanade Go backend
-server located at `server/`. The project follows a two-file pattern:
-**create a handler, register it in the router.** If the endpoint
-touches the database, see `.skills/mongodb-data-access` for how to
-build and wire in Mongo-backed persistence — this skill covers the
-HTTP surface only.
+Endpoints in `server/` are layered `handler → service → repository`. Keeping that
+split is what lets every error map to one stable `code` the clients can switch on, so
+follow the existing shape rather than writing handlers that talk to Mongo directly.
+Read `server/docs/ADDING_ENDPOINTS.md` for the long form and
+`server/docs/AUTHENTICATION.md` for the route table you will extend.
 
-## Prerequisites
+## 1. Decide the shape
 
-- The `server/` directory exists with the boilerplate already set up.
-- Go 1.22+ (required for the enhanced `net/http` `ServeMux` routing
-  used here — path parameters, per-method patterns). Check
-  `server/go.mod` for the exact version this module currently targets.
+- Resource and verb; path under `/api/v1/` (e.g. `/api/v1/auth/me`).
+- Auth need: none, `RequireAuth`, or `OptionalAuth` (`auth/middleware`).
+- Does it need new logic (service method) or persistence (see mongodb-data-access)?
+- Which failures can occur, and which already have a sentinel in
+  `handler/<domain>/errors.go`.
 
-## Steps
+## 2. Service method
 
-### 1. Determine the resource and operations
+Put flow logic in the service (for auth: `auth/service/<feature>.go`, a method on
+`*AuthService`). Take `ctx` plus plain values, return domain results or sentinel
+errors owned by the package that defines the behaviour (`service.ErrX`,
+`esmongo.ErrNotFound`). Never return driver errors' text to callers.
 
-Identify from the user's request:
-- **Resource name** (e.g. "users", "widgets") — always plural, lowercase.
-- **Operations** needed (List, Create, GetByID, Update, Delete).
-- **API version** — default to `v1`.
+## 3. Handler
 
-### 2. Create the handler package
-
-Create a new file at:
-
-```
-server/handler/<resource>/<resource>.go
-```
-
-Each handler function must have the signature:
+Create `handler/<domain>/<feature>.go`. A handler is a constructor that closes over the
+dependency:
 
 ```go
-func HandlerName(w http.ResponseWriter, r *http.Request)
-```
-
-Use these imports for responses:
-
-```go
-import "github.com/cheng-alvin/esplanade/server/respond"
-```
-
-- `respond.JSON(w, statusCode, data)` — write a JSON success response.
-- `respond.Error(w, statusCode, "message")` — write a JSON error response.
-
-Domain failures should be sentinel errors declared by the package that owns
-the behaviour (e.g. `auth.ErrInvalidCredentials`, `esmongo.ErrNotFound`) —
-never a central errors package, and never names that repeat the package
-(`AuthErr...`). Compare them with `errors.Is` in the handler and map each to
-its HTTP status rather than matching on message strings.
-
-Extract path parameters with `r.PathValue("paramName")`.
-
-Decode JSON request bodies with:
-
-```go
-var input MyStruct
-if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
-    respond.Error(w, http.StatusBadRequest, "invalid JSON")
-    return
+// Me handles GET /api/v1/auth/me.
+func Me(svc *service.AuthService) http.HandlerFunc {
+    return func(w http.ResponseWriter, r *http.Request) {
+        userID, ok := requireUserID(w, r)
+        if !ok {
+            return
+        }
+        profile, err := svc.Me(r.Context(), userID)
+        if err != nil {
+            writeError(w, err)
+            return
+        }
+        respond.JSON(w, http.StatusOK, profile)
+    }
 }
 ```
 
-If a handler needs to read or write data, follow
-`.skills/mongodb-data-access` to build the resource's data layer — a
-store holding an `*esmongo.Manager[Document]` whose queries build on the
-shared `db/mongo` primitives — and have the handler depend on a narrow
-interface to it, injected as shown in step 3.
+- Request body: add an unexported struct with `json` tags to `dto.go`, then
+  `if !decode(w, r, &in) { return }` (writes the 400 for you).
+- Path value: `r.PathValue("name")`; query: `r.URL.Query().Get("x")`.
+- Errors: `writeError(w, err)` walks the `errorMappings` table (first `errors.Is`
+  match wins, otherwise a generic 500 with no internal text). Add an entry for each
+  new sentinel with its status, stable snake_case `code`, and message. A handler that
+  must answer differently from the table checks the sentinel first and calls
+  `respond.ErrorCode` itself.
+- Success: `respond.JSON(w, status, v)`; no body: `respond.JSON(w, 204, nil)`.
+  Return explicit structs or maps with JSON tags, never raw Mongo documents.
+- Use `respond.JSON` / `Error` / `ErrorCode` for every response; never write JSON by
+  hand.
 
-### 3. Register routes in the router
+For a brand-new domain, create `handler/<domain>/` with its own `dto.go`, `errors.go`,
+and `helpers.go` mirroring `handler/auth/`.
 
-Open `server/router/router.go`.
+## 4. Register the route
 
-1. Add an import for the new handler package:
+In `server/router/router.go`, add a `route{pattern, handler}` to the right
+`handleAll(mux, middleware, ...)` group inside `registerAuthRoutes` (or a new
+`register<Domain>Routes` called from `New`, guarded by a nil check on its deps
+like `auth.Service != nil`):
 
-   ```go
-   "github.com/cheng-alvin/esplanade/server/handler/<resource>"
-   ```
-
-2. Inside the `New()` function, add `mux.HandleFunc` calls alongside
-   the existing ones, before `return mux`:
-
-   ```go
-   mux.HandleFunc("GET /api/v1/<resource>", <resource>.List)
-   mux.HandleFunc("POST /api/v1/<resource>", <resource>.Create)
-   mux.HandleFunc("GET /api/v1/<resource>/{id}", <resource>.GetByID)
-   mux.HandleFunc("PUT /api/v1/<resource>/{id}", <resource>.Update)
-   mux.HandleFunc("DELETE /api/v1/<resource>/{id}", <resource>.Delete)
-   ```
-
-   Only register the operations the user requested.
-
-   If a handler needs a dependency (a store, a client, etc.),
-   follow the pattern already used for `/readyz` in this file:
-   `readyz(mongoClient)` returns an `http.HandlerFunc` closing over
-   `mongoClient`. Write your handler the same way — a small
-   constructor function that takes the dependency and returns the
-   `http.HandlerFunc` — rather than a package-level global. This keeps
-   the handler mockable in tests and keeps dependency wiring explicit
-   and visible in `main.go`, the same way `cfg` and `logger` already
-   flow through the app.
-
-### 4. Route format reference
-
-The Go 1.22+ ServeMux supports these patterns:
-
-| Pattern                       | Meaning                        |
-|-------------------------------|--------------------------------|
-| `"GET /path"`                 | Exact method and path          |
-| `"GET /path/{id}"`            | Named path parameter           |
-| `"GET /path/{rest...}"`       | Wildcard / greedy parameter    |
-| `"/path"`                     | Any method (avoid this)        |
-
-### 5. Do NOT modify
-
-- `main.go` — the entrypoint doesn't need to change for a new endpoint,
-  unless the handler needs a new dependency constructed at startup
-  (e.g. a store) and threaded down through `router.New`.
-- `middleware/` — middleware is applied globally and automatically; a
-  new endpoint doesn't need to opt into request ID, logging, panic
-  recovery, or CORS individually.
-- `respond/` — only modify if a genuinely new response shape is
-  needed; reuse `respond.JSON`/`respond.Error` otherwise so every
-  endpoint's error envelope stays consistent for clients.
-
-### 6. Verify
-
-After writing the code, run:
-
-```bash
-cd server && go vet ./...
+```go
+route{"GET " + authBase + "/me", authh.Me(svc)},
 ```
 
-to confirm the code compiles and passes static analysis.
+Patterns follow Go 1.22+ `ServeMux` syntax: always include the method; `{id}` for a
+path parameter. Global middleware (request ID, logging, recovery, CORS, rate limit)
+already applies; don't add it per route.
+
+## 5. Wiring a new dependency
+
+If the handler needs something new, construct it in `main.go`, put it on the
+router's deps struct (or add a parameter to `router.New`), and close over it in the
+handler constructor. No package-level globals.
+
+## 6. Keep the docs true
+
+Update the endpoint and error-code tables in `server/docs/AUTHENTICATION.md` (or the
+new domain's doc) in the same change.
+
+## Don't
+
+- Don't modify `middleware/` or `respond/` for a normal endpoint.
+- Don't put business logic in a handler or build Mongo filters there.
+- Don't run `go vet`/`go build`/tests unless the user asks (AGENTS.md); if they do,
+  `make vet` from `server/`.
