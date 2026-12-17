@@ -58,7 +58,11 @@ func NewStore(manager *esmongo.Manager[Device]) *Store {
 // identifier. It never creates a device; an unknown identifier returns
 // esmongo.ErrNotFound. Invalid identifiers return
 // ErrInvalidDeviceIdentifier.
-func (s *Store) FindDevice(ctx context.Context, userID bson.ObjectID, identifier string) (bson.ObjectID, error) {
+func (s *Store) FindDevice(
+	ctx context.Context,
+	userID bson.ObjectID,
+	identifier string,
+) (bson.ObjectID, error) {
 	identifier, err := ValidateIdentifier(identifier)
 	if err != nil {
 		return bson.ObjectID{}, err
@@ -80,7 +84,11 @@ func (s *Store) FindDevice(ctx context.Context, userID bson.ObjectID, identifier
 // RegisterDevice creates a device for the user during onboarding and returns
 // its ID. A duplicate (user_id, identifier) returns esmongo.ErrConflict.
 // Invalid identifiers return ErrInvalidDeviceIdentifier.
-func (s *Store) RegisterDevice(ctx context.Context, userID bson.ObjectID, identifier string) (bson.ObjectID, error) {
+func (s *Store) RegisterDevice(
+	ctx context.Context,
+	userID bson.ObjectID,
+	identifier string,
+) (bson.ObjectID, error) {
 	identifier, err := ValidateIdentifier(identifier)
 	if err != nil {
 		return bson.ObjectID{}, err

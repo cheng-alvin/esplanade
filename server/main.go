@@ -48,46 +48,27 @@ func main() {
 	if err != nil {
 		logger.Fatal("connecting to mongo", zap.Error(err))
 	}
-	logger.Info("connected to mongo", zap.String("database", cfg.MongoDatabase))
+	logger.Info(
+		"connected to mongo",
+		zap.String("database", cfg.MongoDatabase),
+	)
 
 	mongoDB := esmongo.Database(mongoClient, cfg.MongoDatabase)
-
-	indexCtx, indexCancel := context.WithTimeout(context.Background(), 5*time.Second)
-	indexes := []struct {
-		collection string
-		models     []mongo.IndexModel
-	}{
-		{devices.DeviceCollection, devices.Device{}.Indexes()},
-		{authrepo.UserCollection, authrepo.User{}.Indexes()},
-		{authrepo.SessionCollection, authrepo.Session{}.Indexes()},
-		{authrepo.PasswordResetCollection, authrepo.PasswordResetToken{}.Indexes()},
-	}
-	for _, index := range indexes {
-		if _, err := esmongo.Collection(mongoDB, index.collection).Indexes().CreateMany(indexCtx, index.models); err != nil {
-			logger.Fatal("ensuring mongo indexes", zap.String("collection", index.collection), zap.Error(err))
-		}
-	}
-	indexCancel()
+	ensureIndexes(mongoDB, logger)
 
 	if cfg.JWTSecret == "" {
-		logger.Fatal("JWT secret not configured", zap.String("env_var", "ESPLANADE_JWT_SECRET"))
+		logger.Fatal(
+			"JWT secret not configured",
+			zap.String("env_var", "ESPLANADE_JWT_SECRET"),
+		)
 	}
 	if cfg.GoogleClientID == "" {
-		logger.Warn("google client id not configured; google sign-in will be unavailable")
+		logger.Warn(
+			"google client id not configured; google sign-in will be unavailable",
+		)
 	}
 
-	userRepo := authrepo.NewUserRepository(esmongo.NewManager[authrepo.User](
-		esmongo.Collection(mongoDB, authrepo.UserCollection),
-	))
-	sessionRepo := authrepo.NewSessionRepository(esmongo.NewManager[authrepo.Session](
-		esmongo.Collection(mongoDB, authrepo.SessionCollection),
-	))
-	resetRepo := authrepo.NewPasswordResetRepository(esmongo.NewManager[authrepo.PasswordResetToken](
-		esmongo.Collection(mongoDB, authrepo.PasswordResetCollection),
-	))
-	deviceStore := devices.NewStore(esmongo.NewManager[devices.Device](
-		esmongo.Collection(mongoDB, devices.DeviceCollection),
-	))
+	repos := buildRepositories(mongoDB)
 
 	emailSender, err := email.NewSender(cfg, logger)
 	if err != nil {
@@ -97,10 +78,10 @@ func main() {
 	authService := service.New(service.Deps{
 		Config:      cfg,
 		Logger:      logger,
-		Users:       userRepo,
-		Sessions:    sessionRepo,
-		ResetTokens: resetRepo,
-		Devices:     deviceStore,
+		Users:       repos.users,
+		Sessions:    repos.sessions,
+		ResetTokens: repos.resetTokens,
+		Devices:     repos.devices,
 		Emails:      emailSender,
 		Google:      google.New(cfg.GoogleClientID),
 		Issuer:      jwt.NewIssuer(cfg.JWTSecret, cfg.AccessTokenTTL),
@@ -109,7 +90,7 @@ func main() {
 	mux := router.New(mongoClient, router.AuthDeps{
 		Service:  authService,
 		Verifier: jwt.NewVerifier(cfg.JWTSecret),
-		Users:    userRepo,
+		Users:    repos.users,
 	})
 	handler := middleware.Chain(
 		mux,
@@ -117,22 +98,18 @@ func main() {
 		middleware.Logging(logger),
 		middleware.Recovery(logger),
 		middleware.CORS(cfg.CORSOrigins),
-		middleware.RateLimit(cfg.RateLimitRequests, cfg.RateLimitWindow),
+		middleware.RateLimit(
+			cfg.RateLimitRequests,
+			cfg.RateLimitWindow,
+		),
 	)
 
-	srv := &http.Server{
-		Addr:              cfg.Addr(),
-		Handler:           handler,
-		ReadHeaderTimeout: 10 * time.Second,
-		ReadTimeout:       30 * time.Second,
-		WriteTimeout:      60 * time.Second,
-		IdleTimeout:       120 * time.Second,
-		MaxHeaderBytes:    1 << 20, // 1 MiB
-	}
+	srv := newHTTPServer(cfg, handler)
 
 	errCh := make(chan error, 1)
 	go func() {
-		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+		if err := srv.ListenAndServe(); err != nil &&
+			err != http.ErrServerClosed {
 			errCh <- err
 		}
 	}()
@@ -144,15 +121,24 @@ func main() {
 
 	select {
 	case sig := <-quit:
-		logger.Info("received shutdown signal", zap.String("signal", sig.String()))
+		logger.Info(
+			"received shutdown signal",
+			zap.String("signal", sig.String()),
+		)
 	case err := <-errCh:
 		logger.Fatal("server error", zap.Error(err))
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), cfg.ShutdownTimeout)
+	ctx, cancel := context.WithTimeout(
+		context.Background(),
+		cfg.ShutdownTimeout,
+	)
 	defer cancel()
 
-	logger.Info("shutting down server", zap.Duration("timeout", cfg.ShutdownTimeout))
+	logger.Info(
+		"shutting down server",
+		zap.Duration("timeout", cfg.ShutdownTimeout),
+	)
 	if err := srv.Shutdown(ctx); err != nil {
 		logger.Fatal("server forced to shutdown", zap.Error(err))
 	}
@@ -162,4 +148,98 @@ func main() {
 	}
 
 	logger.Info("server stopped")
+}
+
+// ensureIndexes creates every resource's declared indexes. Index
+// definitions live beside their document types; a collection registered
+// here but defined elsewhere would silently never be applied, so this
+// list is the single startup registry.
+func ensureIndexes(db *mongo.Database, logger *zap.Logger) {
+	ctx, cancel := context.WithTimeout(
+		context.Background(),
+		5*time.Second,
+	)
+	defer cancel()
+
+	indexes := []struct {
+		collection string
+		models     []mongo.IndexModel
+	}{
+		{devices.DeviceCollection, devices.Device{}.Indexes()},
+		{authrepo.UserCollection, authrepo.User{}.Indexes()},
+		{authrepo.SessionCollection, authrepo.Session{}.Indexes()},
+		{
+			authrepo.PasswordResetCollection,
+			authrepo.PasswordResetToken{}.Indexes(),
+		},
+	}
+	for _, index := range indexes {
+		coll := esmongo.Collection(db, index.collection)
+		if _, err := coll.Indexes().
+			CreateMany(ctx, index.models); err != nil {
+			logger.Fatal(
+				"ensuring mongo indexes",
+				zap.String("collection", index.collection),
+				zap.Error(err),
+			)
+		}
+	}
+}
+
+// repositories bundles the stores built over one database.
+type repositories struct {
+	users       *authrepo.UserRepository
+	sessions    *authrepo.SessionRepository
+	resetTokens *authrepo.PasswordResetRepository
+	devices     *devices.Store
+}
+
+// buildRepositories constructs every auth/device store over db.
+func buildRepositories(db *mongo.Database) repositories {
+	userRepo := authrepo.NewUserRepository(
+		esmongo.NewManager[authrepo.User](
+			esmongo.Collection(db, authrepo.UserCollection),
+		),
+	)
+	sessionRepo := authrepo.NewSessionRepository(
+		esmongo.NewManager[authrepo.Session](
+			esmongo.Collection(db, authrepo.SessionCollection),
+		),
+	)
+	resetRepo := authrepo.NewPasswordResetRepository(
+		esmongo.NewManager[authrepo.PasswordResetToken](
+			esmongo.Collection(
+				db,
+				authrepo.PasswordResetCollection,
+			),
+		),
+	)
+	deviceStore := devices.NewStore(
+		esmongo.NewManager[devices.Device](
+			esmongo.Collection(db, devices.DeviceCollection),
+		),
+	)
+
+	return repositories{
+		users:       userRepo,
+		sessions:    sessionRepo,
+		resetTokens: resetRepo,
+		devices:     deviceStore,
+	}
+}
+
+// newHTTPServer assembles the server with its timeouts and header cap.
+func newHTTPServer(
+	cfg *config.Config,
+	handler http.Handler,
+) *http.Server {
+	return &http.Server{
+		Addr:              cfg.Addr(),
+		Handler:           handler,
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      60 * time.Second,
+		IdleTimeout:       120 * time.Second,
+		MaxHeaderBytes:    1 << 20, // 1 MiB
+	}
 }

@@ -81,12 +81,20 @@ func (s *AuthService) ResendVerification(ctx context.Context, userID, email stri
 
 // issueVerification mints and stores a fresh token — the single $set replaces
 // any prior value wholesale, so there is nothing to invalidate separately.
-func (s *AuthService) issueVerification(ctx context.Context, user *authrepo.User, now time.Time) error {
+func (s *AuthService) issueVerification(
+	ctx context.Context,
+	user *authrepo.User,
+	now time.Time,
+) error {
 	raw, verification, err := s.newVerificationToken(now)
 	if err != nil {
 		return err
 	}
-	if err := s.users.SetVerificationToken(ctx, user.ID().Hex(), verification); err != nil {
+	if err := s.users.SetVerificationToken(
+		ctx,
+		user.ID().Hex(),
+		verification,
+	); err != nil {
 		return err
 	}
 	s.sendVerificationEmail(ctx, user.Email, raw)

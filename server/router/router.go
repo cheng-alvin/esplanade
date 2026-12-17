@@ -38,27 +38,85 @@ func New(mongoClient *mongo.Client, auth AuthDeps) *http.ServeMux {
 	mux.HandleFunc("GET /readyz", readyz(mongoClient))
 
 	if auth.Service != nil {
-		mux.HandleFunc("POST /api/v1/auth/register", authh.Register(auth.Service))
-		mux.HandleFunc("POST /api/v1/auth/login", authh.Login(auth.Service))
-		mux.HandleFunc("POST /api/v1/auth/refresh", authh.Refresh(auth.Service))
-		mux.Handle("POST /api/v1/auth/logout", authmw.RequireAuth(auth.Verifier)(authh.Logout(auth.Service)))
-		mux.Handle("POST /api/v1/auth/logout-all", authmw.RequireAuth(auth.Verifier)(authh.LogoutAll(auth.Service)))
-		mux.Handle("GET /api/v1/auth/me", authmw.RequireAuth(auth.Verifier)(authh.Me(auth.Service)))
-
-		mux.HandleFunc("GET /api/v1/auth/verify-email", authh.VerifyEmail(auth.Service))
-		mux.Handle("POST /api/v1/auth/resend-verification", authmw.OptionalAuth(auth.Verifier)(authh.ResendVerification(auth.Service)))
-
-		mux.HandleFunc("POST /api/v1/auth/password/forgot", authh.ForgotPassword(auth.Service))
-		mux.HandleFunc("POST /api/v1/auth/password/reset", authh.ResetPassword(auth.Service))
-
-		mux.Handle("GET /api/v1/auth/identities", authmw.RequireAuth(auth.Verifier)(authh.Identities(auth.Service)))
-		mux.Handle("DELETE /api/v1/auth/providers/{provider}", authmw.RequireAuth(auth.Verifier)(authh.UnlinkProvider(auth.Service)))
-
-		mux.HandleFunc("POST /api/v1/auth/google", authh.GoogleLogin(auth.Service))
-		mux.Handle("POST /api/v1/auth/link/google", authmw.RequireAuth(auth.Verifier)(authh.LinkGoogle(auth.Service)))
+		registerAuthRoutes(mux, auth)
 	}
 
 	return mux
+}
+
+// registerAuthRoutes wires every /api/v1/auth route onto mux. The
+// requireAuth and optionalAuth shorthands keep each registration to the
+// pattern and handler it protects.
+func registerAuthRoutes(mux *http.ServeMux, auth AuthDeps) {
+	svc := auth.Service
+	requireAuth := authmw.RequireAuth(auth.Verifier)
+	optionalAuth := authmw.OptionalAuth(auth.Verifier)
+
+	// Credentials and sessions.
+	mux.HandleFunc(
+		"POST /api/v1/auth/register",
+		authh.Register(svc),
+	)
+	mux.HandleFunc(
+		"POST /api/v1/auth/login",
+		authh.Login(svc),
+	)
+	mux.HandleFunc(
+		"POST /api/v1/auth/refresh",
+		authh.Refresh(svc),
+	)
+	mux.Handle(
+		"POST /api/v1/auth/logout",
+		requireAuth(authh.Logout(svc)),
+	)
+	mux.Handle(
+		"POST /api/v1/auth/logout-all",
+		requireAuth(authh.LogoutAll(svc)),
+	)
+	mux.Handle(
+		"GET /api/v1/auth/me",
+		requireAuth(authh.Me(svc)),
+	)
+
+	// Email verification.
+	mux.HandleFunc(
+		"GET /api/v1/auth/verify-email",
+		authh.VerifyEmail(svc),
+	)
+	mux.Handle(
+		"POST /api/v1/auth/resend-verification",
+		optionalAuth(authh.ResendVerification(svc)),
+	)
+
+	// Password reset.
+	mux.HandleFunc(
+		"POST /api/v1/auth/password/forgot",
+		authh.ForgotPassword(svc),
+	)
+	mux.HandleFunc(
+		"POST /api/v1/auth/password/reset",
+		authh.ResetPassword(svc),
+	)
+
+	// Linked providers.
+	mux.Handle(
+		"GET /api/v1/auth/identities",
+		requireAuth(authh.Identities(svc)),
+	)
+	mux.Handle(
+		"DELETE /api/v1/auth/providers/{provider}",
+		requireAuth(authh.UnlinkProvider(svc)),
+	)
+
+	// Google sign-in and linking.
+	mux.HandleFunc(
+		"POST /api/v1/auth/google",
+		authh.GoogleLogin(svc),
+	)
+	mux.Handle(
+		"POST /api/v1/auth/link/google",
+		requireAuth(authh.LinkGoogle(svc)),
+	)
 }
 
 // healthz is a liveness check: it reports that the process is up,
@@ -81,7 +139,11 @@ func readyz(mongoClient *mongo.Client) http.HandlerFunc {
 		defer cancel()
 
 		if err := esmongo.Ping(ctx, mongoClient); err != nil {
-			respond.Error(w, http.StatusServiceUnavailable, "database unavailable")
+			respond.Error(
+				w,
+				http.StatusServiceUnavailable,
+				"database unavailable",
+			)
 			return
 		}
 

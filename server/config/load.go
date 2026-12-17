@@ -9,25 +9,21 @@ import (
 )
 
 func Load() (*Config, error) {
-	config := defaults()
+	cfg := defaults()
 
 	if data, err := os.ReadFile("config.yaml"); err == nil {
-		if err := yaml.Unmarshal(data, config); err != nil {
+		if err := yaml.Unmarshal(data, cfg); err != nil {
 			return nil, fmt.Errorf("parsing config.yaml: %w", err)
 		}
 	}
 
-	// Environmental variable overrides - configuration values prescribed
-	// above by the unmarshalled YAML data can then be overridden and set
-	// by local environment variables.
-
-	// Note - Environment variables are prefixed with `ESPLANADE_`
-	
-	if err := env.ParseWithOptions(config, env.Options{
+	// Environment variables (prefixed with ESPLANADE_) override the
+	// values prescribed above by the unmarshalled YAML data.
+	if err := env.ParseWithOptions(cfg, env.Options{
 		Prefix: "ESPLANADE_",
 	}); err != nil {
 		return nil, fmt.Errorf("loading config: %w", err)
 	}
 
-	return config, nil
+	return cfg, nil
 }

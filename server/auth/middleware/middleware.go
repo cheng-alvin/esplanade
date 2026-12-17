@@ -24,14 +24,19 @@ type UserFetcher interface {
 // injects the token's user and device identifiers into the request context.
 func RequireAuth(verifier *jwt.Verifier) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			claims, status, code, message := bearerClaims(r, verifier)
-			if status != 0 {
-				respond.ErrorCode(w, status, code, message)
-				return
-			}
-			next.ServeHTTP(w, r.WithContext(withClaims(r.Context(), claims)))
-		})
+		return http.HandlerFunc(
+			func(w http.ResponseWriter, r *http.Request) {
+				claims, status, code, message := bearerClaims(
+					r,
+					verifier,
+				)
+				if status != 0 {
+					respond.ErrorCode(w, status, code, message)
+					return
+				}
+				serveWithClaims(next, w, r, claims)
+			},
+		)
 	}
 }
 
@@ -39,19 +44,24 @@ func RequireAuth(verifier *jwt.Verifier) func(http.Handler) http.Handler {
 // invalid token is still rejected (fail closed); absence passes through.
 func OptionalAuth(verifier *jwt.Verifier) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.Header.Get("Authorization") == "" {
-				next.ServeHTTP(w, r)
-				return
-			}
+		return http.HandlerFunc(
+			func(w http.ResponseWriter, r *http.Request) {
+				if r.Header.Get("Authorization") == "" {
+					next.ServeHTTP(w, r)
+					return
+				}
 
-			claims, status, code, message := bearerClaims(r, verifier)
-			if status != 0 {
-				respond.ErrorCode(w, status, code, message)
-				return
-			}
-			next.ServeHTTP(w, r.WithContext(withClaims(r.Context(), claims)))
-		})
+				claims, status, code, message := bearerClaims(
+					r,
+					verifier,
+				)
+				if status != 0 {
+					respond.ErrorCode(w, status, code, message)
+					return
+				}
+				serveWithClaims(next, w, r, claims)
+			},
+		)
 	}
 }
 
@@ -60,29 +70,44 @@ func OptionalAuth(verifier *jwt.Verifier) func(http.Handler) http.Handler {
 // currently has no consumer (future pairing/transfer endpoints).
 func RequireVerifiedEmail(users UserFetcher) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			userID, ok := UserIDFrom(r.Context())
-			if !ok {
-				respond.ErrorCode(w, http.StatusUnauthorized, "invalid_token", "authentication required")
-				return
-			}
-
-			user, err := users.FindByID(r.Context(), userID)
-			if err != nil {
-				if errors.Is(err, esmongo.ErrNotFound) {
-					respond.ErrorCode(w, http.StatusUnauthorized, "invalid_token", "invalid token")
+		return http.HandlerFunc(
+			func(w http.ResponseWriter, r *http.Request) {
+				userID, ok := UserIDFrom(r.Context())
+				if !ok {
+					writeUnauthorized(
+						w,
+						"authentication required",
+					)
 					return
 				}
-				respond.ErrorCode(w, http.StatusInternalServerError, "internal_error", "internal server error")
-				return
-			}
 
-			if !user.HasVerifiedAuthMethod() {
-				respond.ErrorCode(w, http.StatusForbidden, "email_not_verified", "email verification required")
-				return
-			}
-			next.ServeHTTP(w, r)
-		})
+				user, err := users.FindByID(r.Context(), userID)
+				if err != nil {
+					if errors.Is(err, esmongo.ErrNotFound) {
+						writeUnauthorized(w, "invalid token")
+						return
+					}
+					respond.ErrorCode(
+						w,
+						http.StatusInternalServerError,
+						"internal_error",
+						"internal server error",
+					)
+					return
+				}
+
+				if !user.HasVerifiedAuthMethod() {
+					respond.ErrorCode(
+						w,
+						http.StatusForbidden,
+						"email_not_verified",
+						"email verification required",
+					)
+					return
+				}
+				next.ServeHTTP(w, r)
+			},
+		)
 	}
 }
 
@@ -102,15 +127,24 @@ func DeviceIDFrom(ctx context.Context) (string, bool) {
 
 // bearerClaims verifies the request's bearer token. On failure it returns the
 // status/code/message the caller should respond with; on success status is 0.
-func bearerClaims(r *http.Request, verifier *jwt.Verifier) (*jwt.Claims, int, string, string) {
+func bearerClaims(
+	r *http.Request,
+	verifier *jwt.Verifier,
+) (*jwt.Claims, int, string, string) {
 	fields := strings.Fields(r.Header.Get("Authorization"))
 	if len(fields) != 2 || !strings.EqualFold(fields[0], "bearer") {
-		return nil, http.StatusUnauthorized, "invalid_token", "authentication required"
+		return nil,
+			http.StatusUnauthorized,
+			"invalid_token",
+			"authentication required"
 	}
 
 	claims, err := verifier.Verify(fields[1])
 	if err != nil {
-		return nil, http.StatusUnauthorized, "invalid_token", "invalid token"
+		return nil,
+			http.StatusUnauthorized,
+			"invalid_token",
+			"invalid token"
 	}
 	return claims, 0, "", ""
 }
@@ -118,4 +152,26 @@ func bearerClaims(r *http.Request, verifier *jwt.Verifier) (*jwt.Claims, int, st
 func withClaims(ctx context.Context, claims *jwt.Claims) context.Context {
 	ctx = context.WithValue(ctx, ctxkey.UserID, claims.UserID)
 	return context.WithValue(ctx, ctxkey.DeviceID, claims.DeviceID)
+}
+
+// serveWithClaims forwards the request to next with the verified
+// claims injected into its context.
+func serveWithClaims(
+	next http.Handler,
+	w http.ResponseWriter,
+	r *http.Request,
+	claims *jwt.Claims,
+) {
+	ctx := withClaims(r.Context(), claims)
+	next.ServeHTTP(w, r.WithContext(ctx))
+}
+
+// writeUnauthorized writes the shared 401 invalid_token response.
+func writeUnauthorized(w http.ResponseWriter, message string) {
+	respond.ErrorCode(
+		w,
+		http.StatusUnauthorized,
+		"invalid_token",
+		message,
+	)
 }

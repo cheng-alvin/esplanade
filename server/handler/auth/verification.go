@@ -17,13 +17,22 @@ func VerifyEmail(svc *service.AuthService) http.HandlerFunc {
 
 		if err := svc.VerifyEmail(r.Context(), rawToken); err != nil {
 			if errors.Is(err, service.ErrTokenInvalid) {
-				respond.ErrorCode(w, http.StatusBadRequest, "invalid_token", "invalid or expired token")
+				respond.ErrorCode(
+					w,
+					http.StatusBadRequest,
+					"invalid_token",
+					"invalid or expired token",
+				)
 				return
 			}
 			writeError(w, err)
 			return
 		}
-		respond.JSON(w, http.StatusOK, map[string]string{"status": "verified"})
+		respond.JSON(
+			w,
+			http.StatusOK,
+			map[string]string{"status": "verified"},
+		)
 	}
 }
 
@@ -36,14 +45,27 @@ func ResendVerification(svc *service.AuthService) http.HandlerFunc {
 
 		userID, _ := authmw.UserIDFrom(r.Context())
 		if userID == "" && in.Email == "" {
-			respond.ErrorCode(w, http.StatusBadRequest, "invalid_request", "email is required")
+			respond.ErrorCode(
+				w,
+				http.StatusBadRequest,
+				"invalid_request",
+				"email is required",
+			)
 			return
 		}
 
-		if err := svc.ResendVerification(r.Context(), userID, in.Email); err != nil {
+		if err := svc.ResendVerification(
+			r.Context(),
+			userID,
+			in.Email,
+		); err != nil {
 			writeError(w, err)
 			return
 		}
-		respond.JSON(w, http.StatusOK, map[string]string{"message": passResetDefaultResponse})
+		respond.JSON(
+			w,
+			http.StatusOK,
+			map[string]string{"message": passResetDefaultResponse},
+		)
 	}
 }

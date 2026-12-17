@@ -54,7 +54,10 @@ func (i *Issuer) Issue(userID, email, deviceID string) (string, int, error) {
 		},
 	}
 
-	signed, err := jwtlib.NewWithClaims(jwtlib.SigningMethodHS256, claims).SignedString(i.secret)
+	signed, err := jwtlib.NewWithClaims(
+		jwtlib.SigningMethodHS256,
+		claims,
+	).SignedString(i.secret)
 	if err != nil {
 		return "", 0, fmt.Errorf("jwt: signing access token: %w", err)
 	}
@@ -85,12 +88,19 @@ func numericTime(nd *jwtlib.NumericDate) time.Time {
 // indistinguishable from other authentication failures.
 func (v *Verifier) Verify(raw string) (*Claims, error) {
 	claims := &accessClaims{}
-	parsed, err := jwtlib.ParseWithClaims(raw, claims, func(t *jwtlib.Token) (any, error) {
+	keyFunc := func(t *jwtlib.Token) (any, error) {
 		if _, ok := t.Method.(*jwtlib.SigningMethodHMAC); !ok {
 			return nil, auth.ErrInvalidCredentials
 		}
 		return v.secret, nil
-	}, jwtlib.WithValidMethods([]string{signingMethod}), jwtlib.WithExpirationRequired())
+	}
+	parsed, err := jwtlib.ParseWithClaims(
+		raw,
+		claims,
+		keyFunc,
+		jwtlib.WithValidMethods([]string{signingMethod}),
+		jwtlib.WithExpirationRequired(),
+	)
 	if err != nil || !parsed.Valid {
 		return nil, auth.ErrInvalidCredentials
 	}

@@ -90,32 +90,52 @@ func New(deps Deps) *AuthService {
 	}
 }
 
+// verificationEmailBody is the plain-text verification message. The raw
+// literal breaks only at the body's paragraph breaks, so the rendered
+// text is unchanged.
+const verificationEmailBody = `Hi,
+
+Confirm your Esplanade email address by opening this link:
+
+%s
+
+If the link does not work, enter this code in the app:
+
+%s
+
+This code expires in %s.
+`
+
 // sendVerificationEmail composes and dispatches the verification message in
 // the background: the request context is detached (WithoutCancel) so a slow
 // SMTP provider or a returned response can never cancel the send, and a
 // failed send never fails registration.
 
 // TODO rework this function later to use a template and HTML email
-func (s *AuthService) sendVerificationEmail(ctx context.Context, to, rawToken string) {
-	link := strings.TrimRight(s.cfg.AppBaseURL, "/") + "/verify?token=" + url.QueryEscape(rawToken)
-	expires := fmt.Sprintf("%.0f hours", s.cfg.VerificationTokenTTL.Hours())
-	body := fmt.Sprintf(
-		"Hi,\n\nConfirm your Esplanade email address by opening this link:\n\n%s\n\nIf the link does not work, enter this code in the app:\n\n%s\n\nThis code expires in %s.\n",
-		link, rawToken, expires,
+func (s *AuthService) sendVerificationEmail(
+	ctx context.Context,
+	to, rawToken string,
+) {
+	link := s.actionLink("/verify", rawToken)
+	expires := fmt.Sprintf(
+		"%.0f hours",
+		s.cfg.VerificationTokenTTL.Hours(),
 	)
-	sendCtx := context.WithoutCancel(ctx)
-
-	go func() {
-		if err := s.emails.Send(sendCtx, to, "Verify your Esplanade email", body); err != nil {
-			// Neither the token nor the address belongs in logs.
-			s.logger.Error("sending verification email", zap.Error(err))
-		}
-	}()
+	body := fmt.Sprintf(verificationEmailBody, link, rawToken, expires)
+	s.dispatchEmail(
+		ctx,
+		to,
+		"Verify your Esplanade email",
+		body,
+		"sending verification email",
+	)
 }
 
 // newVerificationToken mints a raw verification token and its persisted form.
 // The attempt budget is reserved for a future code-entry endpoint (R9).
-func (s *AuthService) newVerificationToken(now time.Time) (string, *authrepo.EmailVerificationToken, error) {
+func (s *AuthService) newVerificationToken(
+	now time.Time,
+) (string, *authrepo.EmailVerificationToken, error) {
 	raw, err := token.Generate()
 	if err != nil {
 		return "", nil, err
@@ -134,4 +154,34 @@ func localPart(address string) string {
 		return address[:at]
 	}
 	return address
+}
+
+// purgeDeadline returns when a document minted at now leaves the
+// retention window and becomes eligible for purging.
+func (s *AuthService) purgeDeadline(now time.Time) time.Time {
+	return now.Add(s.cfg.PurgeRetention)
+}
+
+// actionLink builds an app deep link for a one-time token action.
+func (s *AuthService) actionLink(path, rawToken string) string {
+	base := strings.TrimRight(s.cfg.AppBaseURL, "/")
+	return base + path + "?token=" + url.QueryEscape(rawToken)
+}
+
+// dispatchEmail sends a one-off message in the background on a context
+// detached from the request, so a slow SMTP provider or a returned
+// response can never cancel the send. Failures are logged without the
+// token or the address; callers pass the log message because failures
+// never fail the originating request.
+func (s *AuthService) dispatchEmail(
+	ctx context.Context,
+	to, subject, body, logMessage string,
+) {
+	sendCtx := context.WithoutCancel(ctx)
+
+	go func() {
+		if err := s.emails.Send(sendCtx, to, subject, body); err != nil {
+			s.logger.Error(logMessage, zap.Error(err))
+		}
+	}()
 }

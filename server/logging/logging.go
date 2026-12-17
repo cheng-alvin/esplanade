@@ -19,7 +19,7 @@ func New(inputLevel string, env string) (*zap.Logger, error) {
 	} else {
 		cfg = zap.NewProductionConfig()
 	}
-	
+
 	cfg.Level = zap.NewAtomicLevelAt(level)
 	cfg.EncoderConfig.TimeKey = "ts"
 	cfg.EncoderConfig.EncodeTime = zapcore.ISO8601TimeEncoder

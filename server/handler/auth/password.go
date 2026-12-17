@@ -26,7 +26,11 @@ func ForgotPassword(svc *service.AuthService) http.HandlerFunc {
 				return
 			}
 		}
-		respond.JSON(w, http.StatusOK, map[string]string{"message": passResetDefaultResponse})
+		respond.JSON(
+			w,
+			http.StatusOK,
+			map[string]string{"message": passResetDefaultResponse},
+		)
 	}
 }
 
@@ -38,14 +42,28 @@ func ResetPassword(svc *service.AuthService) http.HandlerFunc {
 			return
 		}
 
-		if err := svc.ResetPassword(r.Context(), in.Token, in.NewPassword); err != nil {
+		err := svc.ResetPassword(
+			r.Context(),
+			in.Token,
+			in.NewPassword,
+		)
+		if err != nil {
 			if errors.Is(err, service.ErrTokenInvalid) {
-				respond.ErrorCode(w, http.StatusBadRequest, "invalid_token", "invalid or expired token")
+				respond.ErrorCode(
+					w,
+					http.StatusBadRequest,
+					"invalid_token",
+					"invalid or expired token",
+				)
 				return
 			}
 			writeError(w, err)
 			return
 		}
-		respond.JSON(w, http.StatusOK, map[string]string{"status": "password_reset"})
+		respond.JSON(
+			w,
+			http.StatusOK,
+			map[string]string{"status": "password_reset"},
+		)
 	}
 }

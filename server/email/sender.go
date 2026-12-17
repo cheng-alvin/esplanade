@@ -34,7 +34,9 @@ func NewSender(cfg *config.Config, logger *zap.Logger) (Sender, error) {
 		}, nil
 	}
 	if cfg.Env != "development" {
-		return nil, fmt.Errorf("email: smtp_host must be configured outside the development environment")
+		return nil, fmt.Errorf(
+			"email: smtp_host must be configured outside the development environment",
+		)
 	}
 	return &LogSender{logger: logger}, nil
 }

@@ -98,7 +98,13 @@ func Recovery(logger *zap.Logger) Middleware {
 						zap.String("stack", string(debug.Stack())),
 						zap.String("path", r.URL.Path),
 					)
-					http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+					http.Error(
+						w,
+						http.StatusText(
+							http.StatusInternalServerError,
+						),
+						http.StatusInternalServerError,
+					)
 				}
 			}()
 			next.ServeHTTP(w, r)
@@ -128,8 +134,14 @@ func CORS(origins []string) Middleware {
 				w.Header().Set("Vary", "Origin")
 			}
 
-			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
-			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Request-ID")
+			w.Header().Set(
+				"Access-Control-Allow-Methods",
+				"GET, POST, PUT, PATCH, DELETE, OPTIONS",
+			)
+			w.Header().Set(
+				"Access-Control-Allow-Headers",
+				"Content-Type, Authorization, X-Request-ID",
+			)
 			w.Header().Set("Access-Control-Max-Age", "86400")
 
 			// Handle preflight requests.

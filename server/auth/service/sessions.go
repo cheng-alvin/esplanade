@@ -15,7 +15,11 @@ import (
 
 // newSession resolves the caller's device, stores the refresh-token session,
 // and returns the access/refresh pair.
-func (s *AuthService) newSession(ctx context.Context, user *authrepo.User, deviceIdentifier, userAgent string) (*TokenPair, error) {
+func (s *AuthService) newSession(
+	ctx context.Context,
+	user *authrepo.User,
+	deviceIdentifier, userAgent string,
+) (*TokenPair, error) {
 	deviceID, err := s.devices.FindDevice(ctx, user.ID(), deviceIdentifier)
 	if err != nil {
 		return nil, err
@@ -37,7 +41,7 @@ func (s *AuthService) newSession(ctx context.Context, user *authrepo.User, devic
 		LastRefreshedAt:  now,
 		ExpiresAt:        expiresAt,
 	}
-	session.PurgeAt = expiresAt.Add(s.cfg.PurgeRetention)
+	session.PurgeAt = s.purgeDeadline(expiresAt)
 	if err := s.sessions.Insert(ctx, session); err != nil {
 		return nil, err
 	}
@@ -47,18 +51,33 @@ func (s *AuthService) newSession(ctx context.Context, user *authrepo.User, devic
 
 // issuePair signs an access token for the user/device and pairs it with the
 // supplied refresh token.
-func (s *AuthService) issuePair(user *authrepo.User, deviceID, refreshToken string) (*TokenPair, error) {
-	access, expiresIn, err := s.issuer.Issue(user.ID().Hex(), user.Email, deviceID)
+func (s *AuthService) issuePair(
+	user *authrepo.User,
+	deviceID, refreshToken string,
+) (*TokenPair, error) {
+	access, expiresIn, err := s.issuer.Issue(
+		user.ID().Hex(),
+		user.Email,
+		deviceID,
+	)
 	if err != nil {
 		return nil, err
 	}
-	return &TokenPair{AccessToken: access, RefreshToken: refreshToken, ExpiresIn: expiresIn}, nil
+	pair := &TokenPair{
+		AccessToken:  access,
+		RefreshToken: refreshToken,
+		ExpiresIn:    expiresIn,
+	}
+	return pair, nil
 }
 
 // Register creates an email/password account, stores the pending verification
 // token on the same document (single write), dispatches the verification
 // email, and signs the new device in.
-func (s *AuthService) Register(ctx context.Context, email, password, deviceIdentifier, userAgent string) (*TokenPair, error) {
+func (s *AuthService) Register(
+	ctx context.Context,
+	email, password, deviceIdentifier, userAgent string,
+) (*TokenPair, error) {
 	normalized, err := emailprovider.NormalizeEmail(email)
 	if err != nil {
 		return nil, err
@@ -114,7 +133,10 @@ func (s *AuthService) Register(ctx context.Context, email, password, deviceIdent
 // without an email method, and wrong passwords all return the same sentinel;
 // a dummy hash verification equalizes timing (R12). A valid password for an
 // unverified email address does not issue a session.
-func (s *AuthService) Login(ctx context.Context, email, password, deviceIdentifier, userAgent string) (*TokenPair, error) {
+func (s *AuthService) Login(
+	ctx context.Context,
+	email, password, deviceIdentifier, userAgent string,
+) (*TokenPair, error) {
 	normalized, err := emailprovider.NormalizeEmail(email)
 	if err != nil {
 		return nil, err
@@ -164,7 +186,12 @@ func (s *AuthService) Refresh(ctx context.Context, refreshToken string) (*TokenP
 			if !errors.Is(err, esmongo.ErrNotFound) {
 				return nil, err
 			}
-			_ = s.sessions.Revoke(ctx, session.ID().Hex(), authrepo.RevokedReasonUserInactive, now.Add(s.cfg.PurgeRetention))
+			_ = s.sessions.Revoke(
+				ctx,
+				session.ID().Hex(),
+				authrepo.RevokedReasonUserInactive,
+				s.purgeDeadline(now),
+			)
 			return nil, ErrTokenInvalid
 		}
 
@@ -173,7 +200,14 @@ func (s *AuthService) Refresh(ctx context.Context, refreshToken string) (*TokenP
 			return nil, err
 		}
 		expiresAt := now.Add(s.cfg.RefreshTokenTTL)
-		ok, err := s.sessions.Rotate(ctx, session.ID().Hex(), hash, token.Hash(newRaw), expiresAt, expiresAt.Add(s.cfg.PurgeRetention))
+		ok, err := s.sessions.Rotate(
+			ctx,
+			session.ID().Hex(),
+			hash,
+			token.Hash(newRaw),
+			expiresAt,
+			s.purgeDeadline(expiresAt),
+		)
 		if err != nil {
 			return nil, err
 		}
@@ -202,10 +236,19 @@ func (s *AuthService) handleReuseDetection(ctx context.Context, hash string) err
 		return ErrTokenInvalid
 	}
 
-	now := time.Now().UTC()
-	purgeAt := now.Add(s.cfg.PurgeRetention)
-	_ = s.sessions.Revoke(ctx, session.ID().Hex(), authrepo.RevokedReasonReuseDetected, purgeAt)
-	_, _ = s.sessions.RevokeAllForUser(ctx, session.UserID.Hex(), authrepo.RevokedReasonReuseDetected, purgeAt)
+	purgeAt := s.purgeDeadline(time.Now().UTC())
+	_ = s.sessions.Revoke(
+		ctx,
+		session.ID().Hex(),
+		authrepo.RevokedReasonReuseDetected,
+		purgeAt,
+	)
+	_, _ = s.sessions.RevokeAllForUser(
+		ctx,
+		session.UserID.Hex(),
+		authrepo.RevokedReasonReuseDetected,
+		purgeAt,
+	)
 	return ErrTokenInvalid
 }
 
@@ -215,7 +258,8 @@ func (s *AuthService) handleReuseDetection(ctx context.Context, hash string) err
 func (s *AuthService) Logout(ctx context.Context, userID, deviceID, refreshToken string) error {
 	if refreshToken != "" {
 		hash := token.Hash(refreshToken)
-		if session, err := s.sessions.FindByRefreshTokenHash(ctx, hash); err == nil && session.UserID.Hex() == userID {
+		session, err := s.sessions.FindByRefreshTokenHash(ctx, hash)
+		if err == nil && session.UserID.Hex() == userID {
 			_ = s.sessions.Delete(ctx, session.ID().Hex())
 			return nil
 		}
@@ -229,6 +273,11 @@ func (s *AuthService) Logout(ctx context.Context, userID, deviceID, refreshToken
 
 // LogoutAll revokes every session of the user ("sign out of all devices").
 func (s *AuthService) LogoutAll(ctx context.Context, userID string) error {
-	_, err := s.sessions.RevokeAllForUser(ctx, userID, authrepo.RevokedReasonLogoutAll, time.Now().UTC().Add(s.cfg.PurgeRetention))
+	_, err := s.sessions.RevokeAllForUser(
+		ctx,
+		userID,
+		authrepo.RevokedReasonLogoutAll,
+		s.purgeDeadline(time.Now().UTC()),
+	)
 	return err
 }

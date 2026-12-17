@@ -3,7 +3,6 @@ package auth
 import (
 	"net/http"
 
-	authmw "github.com/cheng-alvin/esplanade/server/auth/middleware"
 	"github.com/cheng-alvin/esplanade/server/auth/service"
 	"github.com/cheng-alvin/esplanade/server/respond"
 )
@@ -11,9 +10,8 @@ import (
 // Me handles GET /api/v1/auth/me.
 func Me(svc *service.AuthService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		userID, ok := authmw.UserIDFrom(r.Context())
+		userID, ok := requireUserID(w, r)
 		if !ok {
-			respond.ErrorCode(w, http.StatusUnauthorized, "invalid_token", "authentication required")
 			return
 		}
 

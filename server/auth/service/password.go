@@ -4,15 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/url"
-	"strings"
 	"time"
 
 	emailprovider "github.com/cheng-alvin/esplanade/server/auth/providers/email"
 	authrepo "github.com/cheng-alvin/esplanade/server/auth/repository"
 	"github.com/cheng-alvin/esplanade/server/auth/token"
 	esmongo "github.com/cheng-alvin/esplanade/server/db/mongo"
-	"go.uber.org/zap"
 )
 
 // ForgotPassword issues a single-use reset token. Responses are identical
@@ -34,7 +31,11 @@ func (s *AuthService) ForgotPassword(ctx context.Context, email string) error {
 	}
 
 	now := time.Now().UTC()
-	if _, err := s.resetTokens.InvalidateAllForUser(ctx, user.ID().Hex(), now.Add(s.cfg.PurgeRetention)); err != nil {
+	if _, err := s.resetTokens.InvalidateAllForUser(
+		ctx,
+		user.ID().Hex(),
+		s.purgeDeadline(now),
+	); err != nil {
 		return err
 	}
 
@@ -48,7 +49,7 @@ func (s *AuthService) ForgotPassword(ctx context.Context, email string) error {
 		TokenHash: token.Hash(raw),
 		ExpiresAt: expiresAt,
 	}
-	reset.PurgeAt = expiresAt.Add(s.cfg.PurgeRetention)
+	reset.PurgeAt = s.purgeDeadline(expiresAt)
 	if err := s.resetTokens.Insert(ctx, reset); err != nil {
 		return err
 	}
@@ -94,7 +95,11 @@ func (s *AuthService) ResetPassword(ctx context.Context, rawToken, newPassword s
 		return err
 	}
 
-	ok, err := s.resetTokens.MarkUsed(ctx, reset.ID().Hex(), now.Add(s.cfg.PurgeRetention))
+	ok, err := s.resetTokens.MarkUsed(
+		ctx,
+		reset.ID().Hex(),
+		s.purgeDeadline(now),
+	)
 	if err != nil {
 		return err
 	}
@@ -106,24 +111,48 @@ func (s *AuthService) ResetPassword(ctx context.Context, rawToken, newPassword s
 		return err
 	}
 
-	_, err = s.sessions.RevokeAllForUser(ctx, user.ID().Hex(), authrepo.RevokedReasonPasswordReset, now.Add(s.cfg.PurgeRetention))
+	_, err = s.sessions.RevokeAllForUser(
+		ctx,
+		user.ID().Hex(),
+		authrepo.RevokedReasonPasswordReset,
+		s.purgeDeadline(now),
+	)
 	return err
 }
 
+// passwordResetEmailBody is the plain-text password-reset message. The
+// raw literal breaks only at the body's paragraph breaks, so the
+// rendered text is unchanged.
+const passwordResetEmailBody = `Hi,
+
+Use this link to reset your Esplanade password:
+
+%s
+
+If the link does not work, enter this code in the app:
+
+%s
+
+This code expires in %s. If you did not request this, you can ignore this email.
+`
+
 // sendPasswordResetEmail mirrors the verification dispatch: detached context,
 // background goroutine, errors logged without the token or the address.
-func (s *AuthService) sendPasswordResetEmail(ctx context.Context, to, rawToken string) {
-	link := strings.TrimRight(s.cfg.AppBaseURL, "/") + "/reset?token=" + url.QueryEscape(rawToken)
-	expires := fmt.Sprintf("%.0f minutes", s.cfg.PasswordResetTokenTTL.Minutes())
-	body := fmt.Sprintf(
-		"Hi,\n\nUse this link to reset your Esplanade password:\n\n%s\n\nIf the link does not work, enter this code in the app:\n\n%s\n\nThis code expires in %s. If you did not request this, you can ignore this email.\n",
-		link, rawToken, expires,
+func (s *AuthService) sendPasswordResetEmail(
+	ctx context.Context,
+	to, rawToken string,
+) {
+	link := s.actionLink("/reset", rawToken)
+	expires := fmt.Sprintf(
+		"%.0f minutes",
+		s.cfg.PasswordResetTokenTTL.Minutes(),
 	)
-	sendCtx := context.WithoutCancel(ctx)
-
-	go func() {
-		if err := s.emails.Send(sendCtx, to, "Reset your Esplanade password", body); err != nil {
-			s.logger.Error("sending password reset email", zap.Error(err))
-		}
-	}()
+	body := fmt.Sprintf(passwordResetEmailBody, link, rawToken, expires)
+	s.dispatchEmail(
+		ctx,
+		to,
+		"Reset your Esplanade password",
+		body,
+		"sending password reset email",
+	)
 }

@@ -4,7 +4,6 @@ import (
 	"net/http"
 
 	"github.com/cheng-alvin/esplanade/server/auth/service"
-	"github.com/cheng-alvin/esplanade/server/respond"
 )
 
 // Refresh handles POST /api/v1/auth/refresh: rotates the refresh token and
@@ -17,10 +16,6 @@ func Refresh(svc *service.AuthService) http.HandlerFunc {
 		}
 
 		pair, err := svc.Refresh(r.Context(), in.RefreshToken)
-		if err != nil {
-			writeError(w, err)
-			return
-		}
-		respond.JSON(w, http.StatusOK, pair)
+		writeTokenPair(w, http.StatusOK, pair, err)
 	}
 }
