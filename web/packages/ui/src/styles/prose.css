@@ -1,0 +1,277 @@
+.prose {
+  max-width: 70ch;
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  line-height: 1.6;
+  overflow-wrap: break-word;
+}
+
+.prose > :first-child {
+  margin-top: 0;
+}
+
+.prose > :last-child {
+  margin-bottom: 0;
+}
+
+.prose :where(h1, h2, h3, h4, h5, h6) {
+  margin: 1.5em 0 0.5em;
+  color: var(--color-text);
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+.prose h1 {
+  font-size: 2.5rem;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+}
+
+.prose h2 {
+  font-size: 1.75rem;
+}
+
+.prose h3 {
+  font-size: 1.375rem;
+}
+
+.prose h4 {
+  font-size: 1.125rem;
+}
+
+.prose h5 {
+  font-size: 1rem;
+}
+
+.prose h6 {
+  font-size: 0.875rem;
+}
+
+.prose :where(p, ul, ol, dl) {
+  margin: 0 0 1.5em;
+}
+
+.prose a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: 0.08em;
+  text-underline-offset: 0.2em;
+}
+
+.prose :where(strong, b) {
+  font-weight: 600;
+}
+
+.prose :where(em, i) {
+  font-style: italic;
+}
+
+.prose :where(del, s) {
+  text-decoration: line-through;
+}
+
+.prose ins {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.prose mark {
+  padding: 0 0.15em;
+  border-radius: 0.2em;
+  background: var(--color-hover);
+  color: inherit;
+}
+
+.prose small {
+  font-size: 0.875em;
+}
+
+.prose :where(sub, sup) {
+  position: relative;
+  font-size: 0.75em;
+  line-height: 0;
+  vertical-align: baseline;
+}
+
+.prose sub {
+  bottom: -0.25em;
+}
+
+.prose sup {
+  top: -0.5em;
+}
+
+.prose abbr[title] {
+  cursor: help;
+  text-decoration: underline dotted;
+  text-underline-offset: 0.2em;
+}
+
+.prose :where(ul, ol) {
+  padding-inline-start: 1.5em;
+}
+
+.prose ul {
+  list-style-type: disc;
+}
+
+.prose ol {
+  list-style-type: decimal;
+}
+
+.prose ul ul {
+  list-style-type: circle;
+}
+
+.prose ul ul ul {
+  list-style-type: square;
+}
+
+.prose li {
+  padding-inline-start: 0.25em;
+}
+
+.prose li::marker {
+  color: var(--color-text-muted);
+}
+
+.prose li + li {
+  margin-top: 0.375em;
+}
+
+.prose :where(li > ul, li > ol) {
+  margin: 0.5em 0 0;
+}
+
+.prose li > p {
+  margin-bottom: 0.5em;
+}
+
+.prose li > p:last-child {
+  margin-bottom: 0;
+}
+
+.prose li:has(> input[type="checkbox"]) {
+  padding-inline-start: 0;
+  list-style-type: none;
+}
+
+.prose input[type="checkbox"] {
+  width: 1em;
+  height: 1em;
+  margin: 0 0.5em 0 0;
+  vertical-align: -0.125em;
+  accent-color: var(--color-text);
+}
+
+.prose blockquote {
+  margin: 1.5em 0;
+  padding: 0.125em 0 0.125em 1em;
+  border-inline-start: 2px solid var(--color-border);
+  color: var(--color-text-muted);
+}
+
+.prose blockquote > :last-child {
+  margin-bottom: 0;
+}
+
+.prose code {
+  padding: 0.125em 0.3em;
+  border-radius: 0.25rem;
+  background: var(--color-hover);
+  font-family: var(--font-mono);
+  font-size: 0.875em;
+}
+
+.prose pre {
+  margin: 1.5em 0;
+  padding: 1rem 1.25rem;
+  overflow-x: auto;
+  border-radius: 8px;
+  background: var(--color-hover);
+  font-size: 0.875rem;
+  line-height: 1.6;
+  tab-size: 2;
+}
+
+.prose pre code {
+  display: block;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font-size: inherit;
+}
+
+.prose hr {
+  margin: 1.5em 0;
+  border: 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.prose img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 1.5em auto;
+  border-radius: 8px;
+}
+
+.prose figure {
+  margin: 1.5em 0;
+}
+
+.prose figure img {
+  margin: 0 auto;
+}
+
+.prose figcaption {
+  margin-top: 0.75em;
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+  text-align: center;
+}
+
+.prose details {
+  margin: 1.5em 0;
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface-raised);
+}
+
+.prose summary {
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.prose details[open] summary {
+  margin-bottom: 1rem;
+}
+
+.prose details > :last-child {
+  margin-bottom: 0;
+}
+
+.prose kbd {
+  padding: 0.125em 0.375em;
+  border: 1px solid var(--color-border);
+  border-radius: 0.25rem;
+  background: var(--color-hover);
+  font-family: var(--font-mono);
+  font-size: 0.75em;
+}
+
+.prose dt {
+  font-weight: 600;
+}
+
+.prose dd + dt {
+  margin-top: 1em;
+}
+
+.prose dd {
+  margin: 0.25em 0 0 1.5em;
+}

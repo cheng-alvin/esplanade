@@ -1,0 +1,34 @@
+:root {
+  color-scheme: light;
+  --color-surface: #ffffff;
+  --color-surface-raised: #ffffff;
+  --color-text: #1f1f1f;
+  --color-text-muted: #6b6b6b;
+  --color-border: #e5e5e5;
+  --color-hover: #f4f4f4;
+  --color-danger: #b42318;
+
+  --radius-pill: 9999px;
+  --radius-card: 12px;
+
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial,
+    sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol";
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+}
+
+::selection {
+  background: var(--color-text);
+  color: var(--color-surface);
+}
+
+@media (forced-colors: active) {
+  :root {
+    --color-surface: Canvas;
+    --color-surface-raised: Canvas;
+    --color-text: CanvasText;
+    --color-text-muted: CanvasText;
+    --color-border: CanvasText;
+    --color-hover: Canvas;
+    --color-danger: CanvasText;
+  }
+}
