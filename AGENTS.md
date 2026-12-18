@@ -14,7 +14,7 @@ What exists in the repository today:
 
 | Area | Path | State |
 | --- | --- | --- |
-| Go REST API | `server/` | Auth (email/password, Google, sessions, verification, password reset), a minimal devices package, Mongo data layer. No tests. |
+| Go REST API | `server/` | Auth (email/password, Google, sessions, verification, password reset), device management, Mongo data layer. No tests. |
 | Apple client | `apple/` | `EsplanadeCore` Swift package with a BLE peripheral layer; `EsplanadeiOS` and `EsplanadeMacOS` are still Xcode template apps and do not link `EsplanadeCore` yet. |
 | Agent skills | `.skills/` | Task playbooks for this repo (see below). |
 
@@ -36,8 +36,9 @@ server/
   main.go                startup, wiring, middleware chain, graceful shutdown
   router/                route registration
   handler/auth/          auth HTTP handlers, DTOs, error mapping
+  handler/devices/       device HTTP handlers, DTOs, error mapping
   auth/                  jwt, token, middleware, providers, repository, service
-  devices/               device identifier lookup and registration
+  devices/               device lookup, validation, and owner-scoped CRUD
   db/mongo/              connection, Manager[T], Base/BaseAudited, error translation
   email/                 SMTP sender and development log sender
   middleware/            RequestID, Logging, Recovery, CORS, RateLimit
@@ -128,8 +129,9 @@ Module `github.com/cheng-alvin/esplanade/server`, `go 1.27` in `go.mod`.
 - **Secrets:** `ESPLANADE_MONGO_URI`, `ESPLANADE_JWT_SECRET`, and SMTP credentials come
   from the environment or a secret store, never from committed files or logs. Tokens
   are stored only as SHA-256 hashes.
-- **Known gaps (don't paper over them):** nothing registers devices yet, so session
-  issuance cannot succeed for a fresh account (see `server/docs/AUTHENTICATION.md`);
+- **Known gaps (don't paper over them):** device registration requires an existing
+  session, so session issuance cannot succeed for a fresh account (see
+  `server/docs/AUTHENTICATION.md`);
   `server/Dockerfile` builds with `golang:1.23` while `go.mod` says `go 1.27`; there
   are no automated tests.
 

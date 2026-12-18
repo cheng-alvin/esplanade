@@ -9,7 +9,9 @@ import (
 	authmw "github.com/cheng-alvin/esplanade/server/auth/middleware"
 	"github.com/cheng-alvin/esplanade/server/auth/service"
 	esmongo "github.com/cheng-alvin/esplanade/server/db/mongo"
+	"github.com/cheng-alvin/esplanade/server/devices"
 	authh "github.com/cheng-alvin/esplanade/server/handler/auth"
+	devicesh "github.com/cheng-alvin/esplanade/server/handler/devices"
 	"github.com/cheng-alvin/esplanade/server/respond"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 )
@@ -22,6 +24,7 @@ const (
 	// group related endpoints under it.
 	authBase         = "/api/v1/auth"
 	authPasswordBase = authBase + "/password"
+	devicesBase      = "/api/v1/devices"
 )
 
 // readinessTimeout bounds the Mongo ping performed by /readyz — this
@@ -36,10 +39,21 @@ type AuthDeps struct {
 	Verifier *jwt.Verifier
 }
 
+// DevicesDeps are the device collaborators the router wires into routes. A
+// zero value (nil Store) skips device route registration.
+type DevicesDeps struct {
+	Store    *devices.Store
+	Verifier *jwt.Verifier
+}
+
 // New returns a fully configured *http.ServeMux with all application
 // routes registered. mongoClient backs the /readyz endpoint's database
 // check; pass nil to omit that check.
-func New(mongoClient *mongo.Client, auth AuthDeps) *http.ServeMux {
+func New(
+	mongoClient *mongo.Client,
+	auth AuthDeps,
+	deviceDeps DevicesDeps,
+) *http.ServeMux {
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("GET "+healthPath, healthz)
@@ -47,6 +61,9 @@ func New(mongoClient *mongo.Client, auth AuthDeps) *http.ServeMux {
 
 	if auth.Service != nil {
 		registerAuthRoutes(mux, auth)
+	}
+	if deviceDeps.Store != nil {
+		registerDevicesRoutes(mux, deviceDeps)
 	}
 
 	return mux
@@ -115,6 +132,17 @@ func registerAuthRoutes(mux *http.ServeMux, auth AuthDeps) {
 			"POST " + authBase + "/resend-verification",
 			authh.ResendVerification(svc),
 		},
+	)
+}
+
+func registerDevicesRoutes(mux *http.ServeMux, deps DevicesDeps) {
+	store := deps.Store
+	handleAll(mux, authmw.RequireAuth(deps.Verifier),
+		route{"POST " + devicesBase, devicesh.Create(store)},
+		route{"GET " + devicesBase, devicesh.List(store)},
+		route{"GET " + devicesBase + "/{id}", devicesh.Get(store)},
+		route{"PATCH " + devicesBase + "/{id}", devicesh.Update(store)},
+		route{"DELETE " + devicesBase + "/{id}", devicesh.Delete(store)},
 	)
 }
 

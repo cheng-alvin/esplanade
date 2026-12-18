@@ -9,8 +9,9 @@ Module `github.com/cheng-alvin/esplanade/server` (`go 1.27`). Standard-library
 ```
 server/
 ├── main.go               config → logger → mongo → indexes → repos → services → router → server
-├── router/               route registration (health probes + auth routes)
-├── handler/auth/         HTTP handlers, request DTOs, sentinel→HTTP error table
+├── router/               route registration (health probes + auth/device routes)
+├── handler/auth/         Auth HTTP handlers, request DTOs, sentinel→HTTP error table
+├── handler/devices/      Device HTTP handlers, response DTOs, sentinel→HTTP error table
 ├── auth/
 │   ├── errors.go         auth-wide sentinels (ErrInvalidCredentials, auth-method integrity errors)
 │   ├── jwt/              HS256 access-token Issuer and Verifier
@@ -33,18 +34,21 @@ server/
 ## Layering
 
 ```
-handler/auth  →  auth/service  →  auth/repository, devices  →  db/mongo (Manager[T])  →  driver
+handler/auth     →  auth/service  →  auth/repository, devices  →  db/mongo (Manager[T])  →  driver
+handler/devices  →  devices       →  db/mongo (Manager[T])      →  driver
 ```
 
-- **Handlers** decode JSON, call one service method, and write the result. Failures go
-  through one `errorMappings` table, so every sentinel maps to a stable status and
-  `code`. Anything unmapped becomes a generic 500 with no internal text.
+- **Handlers** decode JSON, call the auth service or device store, and write the result.
+  Failures go through one `errorMappings` table per handler package, so every sentinel
+  maps to a stable status and `code`. Anything unmapped becomes a generic 500 with no
+  internal text.
 - **Service** (`AuthService`) owns flow logic. It depends on concrete repositories,
   `email.Sender`, `google.Verifier`, and `*jwt.Issuer`, supplied through `service.Deps`.
 - **Repositories** hold a `*esmongo.Manager[T]` and build typed `bson.M` filters.
 - **Wiring is explicit.** `main.go` constructs everything; the router receives
-  `router.AuthDeps{Service, Verifier}`; handlers are constructors that close over the
-  service. There are no package-level globals.
+  `router.AuthDeps{Service, Verifier}` and `router.DevicesDeps{Store, Verifier}`;
+  handlers are constructors that close over the service or store. There are no
+  package-level globals.
 
 ## Startup (main.go)
 
@@ -99,11 +103,12 @@ port 8080. There is no test suite.
 
 ## Known gaps
 
-- **Device onboarding is missing.** Every session is bound to a device, and
-  `newSession` only calls `devices.Store.FindDevice`. Nothing calls `RegisterDevice`, so
-  for an account with no registered device, register/login/Google sign-in fail with a
+- **Initial device onboarding is missing.** Every session is bound to a device, and
+  `newSession` only calls `devices.Store.FindDevice`. The authenticated device-creation
+  endpoint can register additional devices but cannot bootstrap the first one, so for
+  an account with no registered device, register/login/Google sign-in still fail with a
   404 `not_found` (after `Register` has already created the user and queued the
-  verification email). Session issuance needs a device-registration step.
+  verification email). Initial session issuance needs a separate onboarding flow.
 - `users.device_ids` and `users.device_count` exist on the document but nothing
   maintains them.
 - `server/Dockerfile` uses `golang:1.23-alpine`, older than `go 1.27` in `go.mod`.

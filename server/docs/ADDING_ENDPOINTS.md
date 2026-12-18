@@ -66,9 +66,10 @@ Mappings are matched in order; the first `errors.Is` match wins.
 
 ## Routes
 
-`router.New(mongoClient, auth AuthDeps)` registers the health probes and, when
-`auth.Service` is non-nil, calls `registerAuthRoutes`. Routes are listed as
-`route{pattern, handler}` values and mounted in groups sharing one middleware:
+`router.New(mongoClient, auth AuthDeps, devices DevicesDeps)` registers the health
+probes and, when the corresponding service or store is non-nil, calls the auth and
+device route registration functions. Routes are listed as `route{pattern, handler}`
+values and mounted in groups sharing one middleware:
 
 ```go
 handleAll(mux, authmw.RequireAuth(auth.Verifier),
