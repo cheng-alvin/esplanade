@@ -19,6 +19,7 @@ import (
 	"github.com/cheng-alvin/esplanade/server/email"
 	"github.com/cheng-alvin/esplanade/server/logging"
 	"github.com/cheng-alvin/esplanade/server/middleware"
+	"github.com/cheng-alvin/esplanade/server/realtime"
 	"github.com/cheng-alvin/esplanade/server/router"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.uber.org/zap"
@@ -88,6 +89,10 @@ func main() {
 		Issuer:           jwt.NewIssuer(cfg.JWTSecret, cfg.AccessTokenTTL),
 	})
 
+	eventBroker := realtime.New(realtime.Config{
+		MaxPayloadBytes:       cfg.RealtimeMaxPayloadBytes,
+		MaxSubscribersPerUser: cfg.RealtimeMaxSubscribersPerUser,
+	})
 	verifier := jwt.NewVerifier(cfg.JWTSecret)
 	mux := router.New(mongoClient, router.AuthDeps{
 		Service:  authService,
@@ -95,6 +100,10 @@ func main() {
 	}, router.DevicesDeps{
 		Store:    repos.devices,
 		Verifier: verifier,
+	}, router.RealtimeDeps{
+		Broker:            eventBroker,
+		Verifier:          verifier,
+		HeartbeatInterval: cfg.RealtimeHeartbeatInterval,
 	})
 
 	srv := newHTTPServer(cfg, newHandler(cfg, logger, mux))
@@ -132,6 +141,8 @@ func main() {
 		"shutting down server",
 		zap.Duration("timeout", cfg.ShutdownTimeout),
 	)
+	// Closing the broker releases SSE handlers before Shutdown waits for them.
+	eventBroker.Close()
 	if err := srv.Shutdown(ctx); err != nil {
 		logger.Fatal("server forced to shutdown", zap.Error(err))
 	}

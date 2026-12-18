@@ -12,6 +12,8 @@ import (
 	"github.com/cheng-alvin/esplanade/server/devices"
 	authh "github.com/cheng-alvin/esplanade/server/handler/auth"
 	devicesh "github.com/cheng-alvin/esplanade/server/handler/devices"
+	realtimeh "github.com/cheng-alvin/esplanade/server/handler/realtime"
+	realtimecore "github.com/cheng-alvin/esplanade/server/realtime"
 	"github.com/cheng-alvin/esplanade/server/respond"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 )
@@ -19,6 +21,7 @@ import (
 const (
 	healthPath = "/healthz"
 	readyPath  = "/readyz"
+	eventsPath = "/api/v1/events"
 
 	// authBase prefixes every auth endpoint; the narrower bases below
 	// group related endpoints under it.
@@ -46,6 +49,14 @@ type DevicesDeps struct {
 	Verifier *jwt.Verifier
 }
 
+// RealtimeDeps are the event broker and authentication collaborators for the
+// realtime endpoints. A nil Broker skips realtime route registration.
+type RealtimeDeps struct {
+	Broker            *realtimecore.Broker
+	Verifier          *jwt.Verifier
+	HeartbeatInterval time.Duration
+}
+
 // New returns a fully configured *http.ServeMux with all application
 // routes registered. mongoClient backs the /readyz endpoint's database
 // check; pass nil to omit that check.
@@ -53,6 +64,7 @@ func New(
 	mongoClient *mongo.Client,
 	auth AuthDeps,
 	deviceDeps DevicesDeps,
+	realtime RealtimeDeps,
 ) *http.ServeMux {
 	mux := http.NewServeMux()
 
@@ -64,6 +76,9 @@ func New(
 	}
 	if deviceDeps.Store != nil {
 		registerDevicesRoutes(mux, auth.Service, deviceDeps)
+	}
+	if realtime.Broker != nil {
+		registerRealtimeRoutes(mux, realtime)
 	}
 
 	return mux
@@ -149,6 +164,16 @@ func registerDevicesRoutes(
 		route{"GET " + devicesBase + "/{id}", devicesh.Get(store)},
 		route{"PATCH " + devicesBase + "/{id}", devicesh.Update(store)},
 		route{"DELETE " + devicesBase + "/{id}", devicesh.Delete(store)},
+	)
+}
+
+func registerRealtimeRoutes(mux *http.ServeMux, deps RealtimeDeps) {
+	handleAll(mux, authmw.RequireAuth(deps.Verifier),
+		route{
+			"GET " + eventsPath,
+			realtimeh.Stream(deps.Broker, deps.HeartbeatInterval),
+		},
+		route{"POST " + eventsPath, realtimeh.Publish(deps.Broker)},
 	)
 }
 
