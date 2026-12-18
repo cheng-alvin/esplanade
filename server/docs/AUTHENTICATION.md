@@ -1,8 +1,9 @@
 # Authentication
 
-How the server authenticates users and devices: token model, endpoints, flows, error
-codes, security rules, and how to protect a new route. Everything here is derived from
-`server/auth/`, `server/handler/auth/`, and `server/router/`.
+How the server authenticates users and manages their devices: token model, endpoints,
+flows, error codes, security rules, and how to protect a new route. Everything here is
+derived from `server/auth/`, `server/devices/`, `server/handler/auth/`,
+`server/handler/devices/`, and `server/router/`.
 
 Supported sign-in methods: **email + password** and **Google** (OIDC ID token). A user
 can have one of each, stored as entries in `users.auth_methods`.
@@ -84,6 +85,53 @@ All paths are under `/api/v1/auth`. Bodies are JSON.
 Profile: `id`, `email`, `display_name`, `avatar_url`, `email_verified`, `created_at`.
 Health probes (`/healthz`, `/readyz`) are unauthenticated and outside this prefix.
 
+## Device management
+
+All device paths are under `/api/v1/devices`, require a bearer access token through
+`RequireAuth`, and only operate on the authenticated user's devices. Bodies are JSON.
+
+| Route | Body / query | Success |
+| --- | --- | --- |
+| `POST /api/v1/devices` | required `identifier`, `name`, `platform`; optional `model`, `os_version`, `app_version`, `capabilities`, `public_key` | 201 device |
+| `GET /api/v1/devices` | optional `after` hex ObjectID cursor and `limit` (default 50, capped at 100) | 200 `{"items":[...],"next_cursor":"..."}`; cursor omitted when no more results |
+| `GET /api/v1/devices/{id}` | none | 200 device |
+| `PATCH /api/v1/devices/{id}` | any of `name`, `platform`, `model`, `os_version`, `app_version`, `capabilities`, `public_key` | 200 updated device |
+| `DELETE /api/v1/devices/{id}` | none | 204, soft delete |
+
+A device response contains `id`, `user_id`, `identifier`, `name`, `platform`, optional
+`model`, `os_version`, `app_version`, `capabilities`, `public_key`, `created_at`, and
+`updated_at`. IDs are hex ObjectID strings and timestamps are RFC3339. Optional fields
+are omitted when empty.
+
+Registration validates all metadata and resurrects a soft-deleted device with the same
+`(user_id, identifier)` instead of inserting a duplicate, preserving its stable ID. An
+active duplicate returns `device_conflict`. `identifier` and `user_id` are immutable.
+Public keys are standard base64 encodings of exactly 32 bytes and are set-once; an
+attempt to replace one returns `public_key_set`.
+
+PATCH leaves omitted fields unchanged. JSON `null` is also treated as omitted rather
+than clearing a field. Model and version fields can be cleared with an empty string,
+and capabilities with an empty array. Listing uses ascending `_id` order and fetches
+one extra item to determine `next_cursor`; it never uses skip-based pagination. Malformed
+cursors return `invalid_cursor`; malformed or non-positive limits return `invalid_limit`.
+
+Device handlers return `{"error","code"}`. Mapping lives in
+`handler/devices/errors.go`:
+
+| code | Status | Cause |
+| --- | --- | --- |
+| `invalid_request` | 400 | malformed JSON body |
+| `invalid_identifier` | 400 | device identifier failed validation |
+| `invalid_device` | 400 | name, platform, metadata, capabilities, or public key failed validation |
+| `invalid_cursor` | 400 | `after` is not a hex ObjectID |
+| `invalid_limit` | 400 | `limit` is malformed or less than 1 |
+| `invalid_token` | 401 | bearer token missing, invalid, or has an invalid user ID |
+| `device_not_found` | 404 | missing, deleted, malformed, or another user's device ID |
+| `device_conflict` | 409 | an active device already uses the identifier |
+| `public_key_set` | 409 | device public key is already set |
+| `rate_limited` | 429 | per-IP limit exceeded |
+| `internal_error` | 500 | anything unmapped; no internal text is returned |
+
 ## Flows
 
 **Register.** Normalise the email (trim, lowercase, bare address only, max 254), check
@@ -98,7 +146,7 @@ password on an unverified address returns 403 `email_not_verified` and no sessio
 
 **Session issuance.** Resolve the caller's device with `FindDevice(userID, identifier)`,
 store a session (user, device, refresh hash, user agent truncated to 512, timestamps),
-and sign an access token carrying the device ID. See *Device gap* below.
+and sign an access token carrying the device ID. See *Device onboarding gap* below.
 
 **Refresh.** Look up by refresh hash; revoked or expired sessions answer 401; a missing
 user revokes the session with reason `user_inactive`; otherwise rotate (compare-and-set)
@@ -166,14 +214,14 @@ Handlers return `{"error", "code"}`. Mapping lives in `handler/auth/errors.go`:
 | `rate_limited` | 429 | per-IP limit exceeded |
 | `internal_error` | 500 | anything unmapped; no internal text is returned |
 
-## Device gap
+## Device onboarding gap
 
 Sessions require a registered device, and `newSession` only looks one up
-(`devices.Store.FindDevice`). `RegisterDevice` exists but no endpoint or flow calls it.
-Until a device-registration path exists, register, login, and Google sign-in return 404
-`not_found` for accounts with no device (and `Register` will already have created the
-user). Fixing this means adding an explicit onboarding step, not making `FindDevice`
-create records.
+(`devices.Store.FindDevice`). The authenticated `POST /api/v1/devices` endpoint lets an
+existing session register additional devices, but it cannot bootstrap the first device:
+register, login, and Google sign-in still return 404 `not_found` for accounts with no
+device (and `Register` will already have created the user). Fixing this requires a
+separate initial-onboarding flow, not making `FindDevice` create records.
 
 ## Security properties
 
@@ -208,5 +256,5 @@ that need the user should use the `requireUserID` helper, which writes the 401.
 ## Deferred
 
 Per-account login throttling; a shared rate-limit store for multi-instance deployments;
-a verification code-entry endpoint; device management (pairing, trust, deletion); a
-password-change notification email.
+a verification code-entry endpoint; initial device onboarding, pairing, trust, and
+presence tracking; a password-change notification email.

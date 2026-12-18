@@ -87,9 +87,13 @@ func main() {
 		Issuer:      jwt.NewIssuer(cfg.JWTSecret, cfg.AccessTokenTTL),
 	})
 
+	verifier := jwt.NewVerifier(cfg.JWTSecret)
 	mux := router.New(mongoClient, router.AuthDeps{
 		Service:  authService,
-		Verifier: jwt.NewVerifier(cfg.JWTSecret),
+		Verifier: verifier,
+	}, router.DevicesDeps{
+		Store:    repos.devices,
+		Verifier: verifier,
 	})
 
 	srv := newHTTPServer(cfg, newHandler(cfg, logger, mux))
