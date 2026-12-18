@@ -70,3 +70,9 @@ app_base_url: ""
 # probes.
 rate_limit_requests: 100
 rate_limit_window: 1m
+
+# Server-sent event heartbeat and in-memory broker bounds. Non-positive
+# values use the defaults shown here.
+# realtime_heartbeat_interval: 30s
+# realtime_max_payload_bytes: 16384
+# realtime_max_subscribers_per_user: 16
