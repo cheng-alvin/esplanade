@@ -20,7 +20,7 @@ server/
 │   ├── providers/google/ Google OIDC ID-token verification
 │   ├── repository/       User, Session, PasswordResetToken documents and typed queries
 │   └── service/          AuthService: every auth flow
-├── devices/              Device document, identifier validation, FindDevice / RegisterDevice
+├── devices/              Device document, validation, FindDevice and owner-scoped CRUD store
 ├── db/mongo/             client lifecycle, Manager[T], Base / BaseAudited, error translation
 ├── email/                Sender interface, SMTPSender (go-mail), development LogSender
 ├── middleware/           RequestID, Logging, Recovery, CORS, RateLimit, Chain
