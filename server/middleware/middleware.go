@@ -86,6 +86,10 @@ func (w *statusWriter) Write(b []byte) (int, error) {
 	return w.ResponseWriter.Write(b)
 }
 
+func (w *statusWriter) Unwrap() http.ResponseWriter {
+	return w.ResponseWriter
+}
+
 // Recovery returns middleware that recovers from panics, logs the stack
 // trace, and returns a 500 Internal Server Error.
 func Recovery(logger *zap.Logger) Middleware {
