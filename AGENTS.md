@@ -118,7 +118,7 @@ Module `github.com/cheng-alvin/esplanade/server`, `go 1.27` in `go.mod`.
   and declare `CollectionName()` and `Indexes()`; new collections are registered in
   `main.go`'s `ensureIndexes`. Don't add domain methods to `Manager`.
 - **Lookups are side-effect free:** a `Find*` never inserts on a miss. Split lookup from
-  creation (`FindDevice` vs `RegisterDevice`); records are created by an explicit
+  creation (`FindDevice` vs `Store.Create`); records are created by an explicit
   operation, not implicitly during authentication.
 - **Errors:** route Mongo driver errors through `esmongo.TranslateError`. Sentinel
   errors belong to the package that owns the behaviour (`auth.ErrInvalidCredentials`,
