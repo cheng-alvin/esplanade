@@ -76,3 +76,20 @@ rate_limit_window: 1m
 # realtime_heartbeat_interval: 30s
 # realtime_max_payload_bytes: 16384
 # realtime_max_subscribers_per_user: 16
+
+# Native push wake-ups are optional; SSE remains available when both providers
+# are unset. Incomplete provider settings are a startup error. Wake-ups contain
+# only an event ID and type, never event payload content.
+#
+# APNs token authentication requires exactly one private-key source: a mounted
+# .p8 file via apns_key_path, or ESPLANADE_APNS_KEY_PEM. Never commit the key.
+# apns_key_path: "/run/secrets/esplanade-apns-key.p8"
+# apns_key_id: "<key-id>"
+# apns_team_id: "<team-id>"
+# apns_bundle_id: "com.example.Esplanade"
+# apns_environment: production  # or sandbox
+#
+# FCM requires exactly one service-account source: a mounted JSON file via
+# fcm_credentials_path, or ESPLANADE_FCM_CREDENTIALS_JSON. Never commit it.
+# fcm_credentials_path: "/run/secrets/esplanade-fcm-credentials.json"
+# fcm_project_id: "<firebase-project-id>"

@@ -6,7 +6,8 @@ user's registry; a subscriber can never receive events for another user.
 
 ## Endpoints
 
-Both routes require a bearer access token and live outside the `/api/v1/auth` prefix.
+The event routes require a bearer access token and live outside the `/api/v1/auth`
+prefix.
 
 | Route | Body | Success |
 | --- | --- | --- |
@@ -40,6 +41,49 @@ The stream flushes its headers immediately and sends `: heartbeat` comments at
 `Authorization` header, so browser clients must use fetch-based streaming. Credentials
 in query parameters are deliberately unsupported.
 
+## Native push registration
+
+iOS and Android devices register their vendor routing token through these authenticated
+routes. Web devices do not register and continue to use SSE only.
+
+| Route | Body | Success |
+| --- | --- | --- |
+| `PUT /api/v1/push/registrations` | `platform`, `token` | `204` |
+| `DELETE /api/v1/push/registrations/{platform}` | none | `204` |
+
+`platform` is `apns` or `fcm`. The user and device identities come only from verified
+JWT claims; neither is accepted from the request body or path. A registration token
+must be non-empty after trimming and at most 4096 bytes. Registering the same
+user/device/platform replaces its active token. Deletion soft-deletes the active
+registration and returns 404 `registration_not_found` when none exists. A later PUT
+creates a fresh active registration.
+
+## Push wake-ups
+
+After accepting an event, the publish handler dispatches native wake-ups asynchronously.
+The 202 response never waits for a database lookup or vendor response. Dispatch has a
+10-second bound, and failures are logged rather than added to the response. For each
+active registration, the notifier skips the publishing device and devices with a live
+SSE stream at dispatch time, then sends through the configured platform provider.
+
+**Wake-ups contain routing metadata only: `event_id` and `event_type`. They never
+contain the event payload or any of its content.** APNs receives a background
+`content-available` notification with those two additional fields; FCM receives a
+data-only message containing those two fields. Apple and Google infrastructure is in
+the delivery path, so clients must not place ciphertext or plaintext event content in
+a wake-up. A wake-up tells a native client to reconnect and resynchronize; it is not an
+event-content transport.
+
+Delivery is best-effort and does not add persistence or replay. APNs may delay or
+coalesce background notifications. Vendor responses reporting an unregistered,
+expired, mismatched, or otherwise invalid device token cause a conditional soft delete:
+the registration is removed only if its token has not since been replaced.
+
+Both providers are optional. With neither configured, startup logs a warning in every
+environment and wake-up delivery is disabled while SSE and registration endpoints
+remain available. Incomplete configuration for an enabled provider prevents startup;
+see [CONFIGURATION.md](./CONFIGURATION.md).
+
 ## Delivery and limits
 
 - Events have no persistence, replay, or `Last-Event-ID` recovery. Clients must
@@ -60,10 +104,14 @@ Errors use the standard `{"error", "code"}` response.
 
 | Code | Status | Cause |
 | --- | --- | --- |
-| `invalid_request` | 400 | malformed publish JSON body |
+| `invalid_request` | 400 | malformed publish or registration JSON body |
 | `invalid_event_type` | 400 | empty or over 64 characters |
 | `invalid_payload` | 400 | missing or invalid JSON payload |
+| `invalid_platform` | 400 | platform is not `apns` or `fcm` |
+| `invalid_push_token` | 400 | registration token is empty or over 4096 bytes |
 | `invalid_token` | 401 | missing/invalid bearer token or missing token identity claims |
+| `registration_not_found` | 404 | DELETE found no active registration |
+| `registration_conflict` | 409 | concurrent registration replacement could not complete |
 | `payload_too_large` | 413 | payload exceeds the configured byte limit |
 | `too_many_subscribers` | 429 | per-user stream limit reached |
 | `realtime_unavailable` | 503 | broker is closed |

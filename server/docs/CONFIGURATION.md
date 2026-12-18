@@ -39,6 +39,20 @@ Durations use Go syntax (`15m`, `720h`). `ESPLANADE_CORS_ORIGINS` is comma-separ
 | `realtime_heartbeat_interval` | `ESPLANADE_REALTIME_HEARTBEAT_INTERVAL` | `30s` | SSE comment heartbeat; non-positive values use the default |
 | `realtime_max_payload_bytes` | `ESPLANADE_REALTIME_MAX_PAYLOAD_BYTES` | `16384` | maximum raw JSON payload size; non-positive values use the default |
 | `realtime_max_subscribers_per_user` | `ESPLANADE_REALTIME_MAX_SUBSCRIBERS_PER_USER` | `16` | active SSE streams per user; non-positive values use the default |
+| `apns_key_path` | `ESPLANADE_APNS_KEY_PATH` | empty | path to a token-auth `.p8` key; mutually exclusive with `apns_key_pem` |
+| `apns_key_pem` | `ESPLANADE_APNS_KEY_PEM` | empty | `.p8` private key PEM; env or secret store only, never committed |
+| `apns_key_id` / `apns_team_id` / `apns_bundle_id` | `ESPLANADE_APNS_KEY_ID` / `_TEAM_ID` / `_BUNDLE_ID` | empty | required with an APNs key |
+| `apns_environment` | `ESPLANADE_APNS_ENVIRONMENT` | `production` | `production` or `sandbox` |
+| `fcm_credentials_path` | `ESPLANADE_FCM_CREDENTIALS_PATH` | empty | service-account JSON path; mutually exclusive with `fcm_credentials_json` |
+| `fcm_credentials_json` | `ESPLANADE_FCM_CREDENTIALS_JSON` | empty | service-account JSON; env or secret store only, never committed |
+| `fcm_project_id` | `ESPLANADE_FCM_PROJECT_ID` | empty | required with FCM credentials |
+
+Push delivery is optional in every environment. With both providers unset, startup
+logs a warning, native wake-ups are disabled, registration storage remains available,
+and realtime delivery continues over SSE. Each provider may be enabled independently.
+An incomplete enabled provider (for example, an APNs key without its key ID) is a
+startup error. APNs and FCM wake-ups carry only an event ID and event type, never the
+realtime payload.
 
 ## Production requirements
 

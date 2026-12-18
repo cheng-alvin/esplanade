@@ -9,6 +9,7 @@ package realtime
 
 import (
 	"encoding/json"
+	"sort"
 	"sync"
 )
 
@@ -113,6 +114,23 @@ func (b *Broker) Subscribe(userID, deviceID string) (*Subscription, error) {
 			b.unsubscribe(userID, sub)
 		},
 	}, nil
+}
+
+// ConnectedDevices returns the user's devices with at least one live stream.
+func (b *Broker) ConnectedDevices(userID string) []string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	unique := make(map[string]struct{})
+	for sub := range b.users[userID] {
+		unique[sub.deviceID] = struct{}{}
+	}
+	devices := make([]string, 0, len(unique))
+	for deviceID := range unique {
+		devices = append(devices, deviceID)
+	}
+	sort.Strings(devices)
+	return devices
 }
 
 // PublishForUser mints an envelope and fans it out only to userID's devices.
