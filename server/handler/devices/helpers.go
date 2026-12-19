@@ -3,7 +3,6 @@ package devices
 import (
 	"encoding/json"
 	"net/http"
-	"strconv"
 	"time"
 
 	authmw "github.com/cheng-alvin/esplanade/server/auth/middleware"
@@ -11,11 +10,6 @@ import (
 	devicedomain "github.com/cheng-alvin/esplanade/server/devices"
 	"github.com/cheng-alvin/esplanade/server/respond"
 	"go.mongodb.org/mongo-driver/v2/bson"
-)
-
-const (
-	defaultListLimit = 50
-	maxListLimit     = 100
 )
 
 // decode parses a JSON request body into v, writing a 400 on failure.
@@ -70,30 +64,6 @@ func requireUserObjectID(
 		return bson.ObjectID{}, false
 	}
 	return oid, true
-}
-
-func pagination(r *http.Request) (bson.ObjectID, int, error) {
-	var afterID bson.ObjectID
-	if raw := r.URL.Query().Get("after"); raw != "" {
-		parsed, err := esmongo.ParseObjectID(raw)
-		if err != nil {
-			return bson.ObjectID{}, 0, errInvalidCursor
-		}
-		afterID = parsed
-	}
-
-	limit := defaultListLimit
-	if raw := r.URL.Query().Get("limit"); raw != "" {
-		parsed, err := strconv.Atoi(raw)
-		if err != nil || parsed < 1 {
-			return bson.ObjectID{}, 0, errInvalidLimit
-		}
-		limit = parsed
-	}
-	if limit > maxListLimit {
-		limit = maxListLimit
-	}
-	return afterID, limit, nil
 }
 
 func newDeviceResponse(device *devicedomain.Device) deviceResponse {

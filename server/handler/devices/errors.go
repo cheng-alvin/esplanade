@@ -9,11 +9,6 @@ import (
 	"github.com/cheng-alvin/esplanade/server/respond"
 )
 
-var (
-	errInvalidCursor = errors.New("devices: invalid cursor")
-	errInvalidLimit  = errors.New("devices: invalid limit")
-)
-
 type errorMapping struct {
 	err     error
 	status  int
@@ -21,8 +16,8 @@ type errorMapping struct {
 	message string
 }
 
-// errorMappings maps store and pagination sentinels in order; anything absent
-// falls through to a generic 500 without internal error text.
+// errorMappings maps store sentinels in order; anything absent falls through
+// to a generic 500 without internal error text.
 var errorMappings = []errorMapping{
 	{
 		err:     devicedomain.ErrInvalidDeviceIdentifier,
@@ -35,18 +30,6 @@ var errorMappings = []errorMapping{
 		status:  http.StatusBadRequest,
 		code:    "invalid_device",
 		message: "invalid device metadata",
-	},
-	{
-		err:     errInvalidCursor,
-		status:  http.StatusBadRequest,
-		code:    "invalid_cursor",
-		message: "invalid pagination cursor",
-	},
-	{
-		err:     errInvalidLimit,
-		status:  http.StatusBadRequest,
-		code:    "invalid_limit",
-		message: "limit must be a positive integer",
 	},
 	{
 		err:     devicedomain.ErrPublicKeySet,
