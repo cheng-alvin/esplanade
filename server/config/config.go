@@ -49,6 +49,10 @@ type Config struct {
 
 	RateLimitRequests int           `yaml:"rate_limit_requests" env:"RATE_LIMIT_REQUESTS"`
 	RateLimitWindow   time.Duration `yaml:"rate_limit_window" env:"RATE_LIMIT_WINDOW"`
+
+	RealtimeHeartbeatInterval     time.Duration `yaml:"realtime_heartbeat_interval" env:"REALTIME_HEARTBEAT_INTERVAL"`
+	RealtimeMaxPayloadBytes       int           `yaml:"realtime_max_payload_bytes" env:"REALTIME_MAX_PAYLOAD_BYTES"`
+	RealtimeMaxSubscribersPerUser int           `yaml:"realtime_max_subscribers_per_user" env:"REALTIME_MAX_SUBSCRIBERS_PER_USER"`
 }
 
 func (c *Config) Addr() string {
@@ -80,5 +84,9 @@ func defaults() *Config {
 
 		RateLimitRequests: 100,
 		RateLimitWindow:   time.Minute,
+
+		RealtimeHeartbeatInterval:     30 * time.Second,
+		RealtimeMaxPayloadBytes:       16 << 10,
+		RealtimeMaxSubscribersPerUser: 16,
 	}
 }
