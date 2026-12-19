@@ -53,6 +53,17 @@ type Config struct {
 	RealtimeHeartbeatInterval     time.Duration `yaml:"realtime_heartbeat_interval" env:"REALTIME_HEARTBEAT_INTERVAL"`
 	RealtimeMaxPayloadBytes       int           `yaml:"realtime_max_payload_bytes" env:"REALTIME_MAX_PAYLOAD_BYTES"`
 	RealtimeMaxSubscribersPerUser int           `yaml:"realtime_max_subscribers_per_user" env:"REALTIME_MAX_SUBSCRIBERS_PER_USER"`
+
+	APNSKeyPath     string `yaml:"apns_key_path" env:"APNS_KEY_PATH"`
+	APNSKeyPEM      string `yaml:"apns_key_pem" env:"APNS_KEY_PEM"`
+	APNSKeyID       string `yaml:"apns_key_id" env:"APNS_KEY_ID"`
+	APNSTeamID      string `yaml:"apns_team_id" env:"APNS_TEAM_ID"`
+	APNSBundleID    string `yaml:"apns_bundle_id" env:"APNS_BUNDLE_ID"`
+	APNSEnvironment string `yaml:"apns_environment" env:"APNS_ENVIRONMENT"`
+
+	FCMCredentialsPath string `yaml:"fcm_credentials_path" env:"FCM_CREDENTIALS_PATH"`
+	FCMCredentialsJSON string `yaml:"fcm_credentials_json" env:"FCM_CREDENTIALS_JSON"`
+	FCMProjectID       string `yaml:"fcm_project_id" env:"FCM_PROJECT_ID"`
 }
 
 func (c *Config) Addr() string {
@@ -88,5 +99,7 @@ func defaults() *Config {
 		RealtimeHeartbeatInterval:     30 * time.Second,
 		RealtimeMaxPayloadBytes:       16 << 10,
 		RealtimeMaxSubscribersPerUser: 16,
+
+		APNSEnvironment: "production",
 	}
 }

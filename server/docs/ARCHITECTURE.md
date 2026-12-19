@@ -9,10 +9,12 @@ Module `github.com/cheng-alvin/esplanade/server` (`go 1.27`). Standard-library
 ```
 server/
 ├── main.go               config → logger → mongo → indexes → repos → services → router → server
-├── router/               route registration (health probes + auth/realtime routes)
+├── router/               route registration (health probes + auth/realtime/push routes)
 ├── handler/auth/         HTTP handlers, request DTOs, sentinel→HTTP error table
-├── handler/realtime/     SSE stream and event-publish handlers
+├── handler/realtime/     SSE stream, event-publish, and asynchronous push dispatch
+├── handler/push/         Native push registration handlers and error mapping
 ├── realtime/             concurrent, per-user in-memory event broker
+├── push/                 Registration store, metadata-only notifier, APNs and FCM senders
 ├── auth/
 │   ├── errors.go         auth-wide sentinels (ErrInvalidCredentials, auth-method integrity errors)
 │   ├── jwt/              HS256 access-token Issuer and Verifier
@@ -37,6 +39,8 @@ server/
 ```
 handler/auth     →  auth/service  →  auth/repository, devices  →  db/mongo (Manager[T])  →  driver
 handler/realtime →  realtime (in-memory broker)
+                 →  push (asynchronous metadata-only wake-ups)
+handler/push     →  push          →  db/mongo (Manager[T])                  →  driver
 ```
 
 - **Handlers** decode JSON, call one service method or broker operation, and write the
@@ -46,20 +50,25 @@ handler/realtime →  realtime (in-memory broker)
   `email.Sender`, `google.Verifier`, and `*jwt.Issuer`, supplied through `service.Deps`.
 - **Repositories** hold a `*esmongo.Manager[T]` and build typed `bson.M` filters.
 - **Wiring is explicit.** `main.go` constructs everything; the router receives
-  `router.AuthDeps{Service, Verifier}` and `router.RealtimeDeps`; handlers are
-  constructors that close over their dependencies. There are no package-level globals.
+  `router.AuthDeps{Service, Verifier}`, `router.RealtimeDeps`, and `router.PushDeps`;
+  handlers are constructors that close over their dependencies. There are no
+  package-level globals. The realtime notifier is optional; a nil
+  `PushDeps.Notifier` skips registration routes.
 
 ## Startup (main.go)
 
 1. `config.Load()` and `logging.New(level, env)`.
 2. Connect to Mongo (`esmongo.New`, bounded by connect + server-selection timeouts).
 3. `ensureIndexes` creates every registered collection's indexes (devices, users,
-   sessions, password_reset_tokens). A collection not listed there never gets its
-   indexes.
+   sessions, password_reset_tokens, push_registrations). A collection not listed there
+   never gets its indexes.
 4. Require `ESPLANADE_JWT_SECRET` (fatal when empty); warn when no Google client ID.
-5. Build repositories, the email sender, the `AuthService`, the realtime broker, the
-   router, the middleware chain, and the `http.Server`.
-6. Serve; on SIGINT/SIGTERM close the broker to release SSE handlers, shut down within
+5. Build repositories, the email sender, the `AuthService`, the realtime broker, and
+   the push notifier. Push providers are independently optional: no providers logs a
+   warning and disables wake-ups in any environment, while incomplete provider settings
+   are fatal. Registrations and SSE remain available without push providers.
+6. Build the router, middleware chain, and `http.Server`.
+7. Serve; on SIGINT/SIGTERM close the broker to release SSE handlers, shut down within
    `shutdown_timeout`, then disconnect Mongo.
 
 Server limits: `ReadHeaderTimeout` 10s, `ReadTimeout` 30s, `WriteTimeout` 60s,

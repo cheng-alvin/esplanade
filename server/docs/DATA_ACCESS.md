@@ -61,6 +61,7 @@ caller's job.
 | `sessions` | `Session` (audited fields, mostly hard-deleted) | `auth/repository` | `user_id`; `refresh_token_hash`; sparse `previous_token_hash`; TTL on `purge_at` (0s) |
 | `password_reset_tokens` | `PasswordResetToken` | `auth/repository` | `token_hash`; `user_id`; TTL on `purge_at` (0s) |
 | `devices` | `Device` (audited) | `devices` | unique compound `(user_id, identifier)` |
+| `push_registrations` | `PushRegistration` (audited) | `push` | unique compound `(user_id, device_id, platform)` over active registrations only |
 
 Each document type has `CollectionName()` and `Indexes()`. `main.go`'s `ensureIndexes`
 is the single registry that applies them at startup.
@@ -71,7 +72,9 @@ and the unmaintained `device_ids` / `device_count`. `sessions` carries `user_id`
 `last_refreshed_at`, `expires_at`, `revoked_at`, `revoked_reason` (`reuse_detected`,
 `logout_all`, `password_reset`, `user_inactive`). `password_reset_tokens` carries
 `user_id`, `token_hash`, `expires_at`, `used_at`. `devices` carries `user_id` and the
-client-generated `identifier`.
+client-generated `identifier`. `push_registrations` carries `user_id`, the JWT-bound
+`device_id`, `platform` (`apns` or `fcm`), and the vendor routing `token`; its partial
+unique index permits a fresh active row after soft deletion.
 
 ## Resource conventions
 

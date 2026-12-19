@@ -19,6 +19,7 @@ import (
 	"github.com/cheng-alvin/esplanade/server/email"
 	"github.com/cheng-alvin/esplanade/server/logging"
 	"github.com/cheng-alvin/esplanade/server/middleware"
+	"github.com/cheng-alvin/esplanade/server/push"
 	"github.com/cheng-alvin/esplanade/server/realtime"
 	"github.com/cheng-alvin/esplanade/server/router"
 	"go.mongodb.org/mongo-driver/v2/mongo"
@@ -92,14 +93,29 @@ func main() {
 		MaxPayloadBytes:       cfg.RealtimeMaxPayloadBytes,
 		MaxSubscribersPerUser: cfg.RealtimeMaxSubscribersPerUser,
 	})
+	pushNotifier, err := push.NewNotifier(
+		context.Background(),
+		cfg,
+		repos.pushRegistrations,
+		logger,
+	)
+	if err != nil {
+		logger.Fatal("configuring push notifier", zap.Error(err))
+	}
+
 	verifier := jwt.NewVerifier(cfg.JWTSecret)
 	mux := router.New(mongoClient, router.AuthDeps{
 		Service:  authService,
 		Verifier: verifier,
 	}, router.RealtimeDeps{
 		Broker:            eventBroker,
+		Notifier:          pushNotifier,
 		Verifier:          verifier,
+		Logger:            logger,
 		HeartbeatInterval: cfg.RealtimeHeartbeatInterval,
+	}, router.PushDeps{
+		Notifier: pushNotifier,
+		Verifier: verifier,
 	})
 
 	srv := newHTTPServer(cfg, newHandler(cfg, logger, mux))
@@ -172,6 +188,7 @@ func ensureIndexes(db *mongo.Database, logger *zap.Logger) {
 			authrepo.PasswordResetCollection,
 			authrepo.PasswordResetToken{}.Indexes(),
 		},
+		{push.RegistrationCollection, push.PushRegistration{}.Indexes()},
 	}
 	for _, index := range indexes {
 		coll := esmongo.Collection(db, index.collection)
@@ -188,13 +205,14 @@ func ensureIndexes(db *mongo.Database, logger *zap.Logger) {
 
 // repositories bundles the stores built over one database.
 type repositories struct {
-	users       *authrepo.UserRepository
-	sessions    *authrepo.SessionRepository
-	resetTokens *authrepo.PasswordResetRepository
-	devices     *devices.Store
+	users             *authrepo.UserRepository
+	sessions          *authrepo.SessionRepository
+	resetTokens       *authrepo.PasswordResetRepository
+	devices           *devices.Store
+	pushRegistrations *push.RegistrationStore
 }
 
-// buildRepositories constructs every auth/device store over db.
+// buildRepositories constructs every persistent resource store over db.
 func buildRepositories(db *mongo.Database) repositories {
 	userRepo := authrepo.NewUserRepository(
 		esmongo.NewManager[authrepo.User](
@@ -219,12 +237,18 @@ func buildRepositories(db *mongo.Database) repositories {
 			esmongo.Collection(db, devices.DeviceCollection),
 		),
 	)
+	pushRegistrationStore := push.NewRegistrationStore(
+		esmongo.NewManager[push.PushRegistration](
+			esmongo.Collection(db, push.RegistrationCollection),
+		),
+	)
 
 	return repositories{
-		users:       userRepo,
-		sessions:    sessionRepo,
-		resetTokens: resetRepo,
-		devices:     deviceStore,
+		users:             userRepo,
+		sessions:          sessionRepo,
+		resetTokens:       resetRepo,
+		devices:           deviceStore,
+		pushRegistrations: pushRegistrationStore,
 	}
 }
 

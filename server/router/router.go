@@ -10,16 +10,20 @@ import (
 	"github.com/cheng-alvin/esplanade/server/auth/service"
 	esmongo "github.com/cheng-alvin/esplanade/server/db/mongo"
 	authh "github.com/cheng-alvin/esplanade/server/handler/auth"
+	pushh "github.com/cheng-alvin/esplanade/server/handler/push"
 	realtimeh "github.com/cheng-alvin/esplanade/server/handler/realtime"
+	pushcore "github.com/cheng-alvin/esplanade/server/push"
 	realtimecore "github.com/cheng-alvin/esplanade/server/realtime"
 	"github.com/cheng-alvin/esplanade/server/respond"
 	"go.mongodb.org/mongo-driver/v2/mongo"
+	"go.uber.org/zap"
 )
 
 const (
-	healthPath = "/healthz"
-	readyPath  = "/readyz"
-	eventsPath = "/api/v1/events"
+	healthPath            = "/healthz"
+	readyPath             = "/readyz"
+	eventsPath            = "/api/v1/events"
+	pushRegistrationsPath = "/api/v1/push/registrations"
 
 	// authBase prefixes every auth endpoint; the narrower bases below
 	// group related endpoints under it.
@@ -43,8 +47,17 @@ type AuthDeps struct {
 // realtime endpoints. A nil Broker skips realtime route registration.
 type RealtimeDeps struct {
 	Broker            *realtimecore.Broker
+	Notifier          *pushcore.Notifier
 	Verifier          *jwt.Verifier
+	Logger            *zap.Logger
 	HeartbeatInterval time.Duration
+}
+
+// PushDeps are the push registration collaborators. A nil Notifier skips push
+// route registration.
+type PushDeps struct {
+	Notifier *pushcore.Notifier
+	Verifier *jwt.Verifier
 }
 
 // New returns a fully configured *http.ServeMux with all application
@@ -54,6 +67,7 @@ func New(
 	mongoClient *mongo.Client,
 	auth AuthDeps,
 	realtime RealtimeDeps,
+	push PushDeps,
 ) *http.ServeMux {
 	mux := http.NewServeMux()
 
@@ -65,6 +79,9 @@ func New(
 	}
 	if realtime.Broker != nil {
 		registerRealtimeRoutes(mux, realtime)
+	}
+	if push.Notifier != nil {
+		registerPushRoutes(mux, push)
 	}
 
 	return mux
@@ -142,7 +159,23 @@ func registerRealtimeRoutes(mux *http.ServeMux, deps RealtimeDeps) {
 			"GET " + eventsPath,
 			realtimeh.Stream(deps.Broker, deps.HeartbeatInterval),
 		},
-		route{"POST " + eventsPath, realtimeh.Publish(deps.Broker)},
+		route{
+			"POST " + eventsPath,
+			realtimeh.Publish(deps.Broker, deps.Notifier, deps.Logger),
+		},
+	)
+}
+
+func registerPushRoutes(mux *http.ServeMux, deps PushDeps) {
+	handleAll(mux, authmw.RequireAuth(deps.Verifier),
+		route{
+			"PUT " + pushRegistrationsPath,
+			pushh.PutRegistration(deps.Notifier),
+		},
+		route{
+			"DELETE " + pushRegistrationsPath + "/{platform}",
+			pushh.DeleteRegistration(deps.Notifier),
+		},
 	)
 }
 
