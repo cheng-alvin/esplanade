@@ -121,8 +121,8 @@ sessions and tokens keep their existing device linkage. If no deleted document m
 it inserts; a duplicate-key race triggers one resurrection retry before surfacing
 `esmongo.ErrConflict`. The set-once public-key guard also applies during resurrection.
 
-`ListByUser` uses an `_id` cursor with ascending `_id` order and a limit through the raw
-collection. `GetByID`, `Update`, and `SoftDelete` scope every operation by both owner and
+`ListByUser` returns every active device for the user in ascending `_id` order through
+the raw collection. `GetByID`, `Update`, and `SoftDelete` scope every operation by both owner and
 device ID, so a missing device and another user's device are indistinguishable. All
 active-device reads and updates exclude soft-deleted documents. Updates change only
 supplied fields and bump `updated_at`; deletion sets `deleted_at` and `updated_at`
