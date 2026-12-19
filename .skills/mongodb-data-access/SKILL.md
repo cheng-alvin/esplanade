@@ -59,7 +59,7 @@ Mirror `auth/repository/session.go` or `devices/device.go`.
   parameters. Never accept a map or operator from the request — this is the
   NoSQL-injection boundary. Convert string IDs with `esmongo.ParseObjectID`.
 - **Lookups never create.** `Find*` returns `esmongo.ErrNotFound` on a miss. Creation is
-  a separate explicit method (`FindDevice` vs `RegisterDevice`).
+  a separate explicit method (`FindDevice` vs `Store.Create`).
 - **Soft delete.** For audited resources, set `deleted_at` (and `updated_at`) instead of
   removing, and exclude `"deleted_at": {"$exists": false}` from every read and update
   (`auth/repository`'s `scoped(filter)` does this for users). Sessions and reset tokens

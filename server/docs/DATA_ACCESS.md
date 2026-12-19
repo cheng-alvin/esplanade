@@ -70,8 +70,9 @@ and the unmaintained `device_ids` / `device_count`. `sessions` carries `user_id`
 `device_id`, `refresh_token_hash`, `previous_token_hash`, `user_agent`, `issued_at`,
 `last_refreshed_at`, `expires_at`, `revoked_at`, `revoked_reason` (`reuse_detected`,
 `logout_all`, `password_reset`, `user_inactive`). `password_reset_tokens` carries
-`user_id`, `token_hash`, `expires_at`, `used_at`. `devices` carries `user_id` and the
-client-generated `identifier`.
+`user_id`, `token_hash`, `expires_at`, `used_at`. `devices` carries the immutable
+`user_id` and client-generated `identifier`, plus `name`, `platform`, optional `model`,
+`os_version`, `app_version`, `capabilities`, and a set-once `public_key`.
 
 ## Resource conventions
 
@@ -93,12 +94,39 @@ client-generated `identifier`.
   state and check the matched count (`SessionRepository.Rotate`,
   `PasswordResetRepository.MarkUsed`), rather than read-then-write.
 - **Lookups never create.** `Find*` returns `ErrNotFound` on a miss; creation is a
-  separate explicit method (`FindDevice` vs `RegisterDevice`).
+  separate explicit method (`FindDevice` vs `Store.Create`).
 - **Errors.** `Manager` translates driver errors itself; code using the raw collection
   calls `esmongo.TranslateError`. Raw driver errors and filters never reach handlers or
   response bodies.
 - **Pagination.** Use an `_id` cursor (`_id > afterID` with a sort and limit via the raw
   collection), not skip/limit.
+
+## Devices
+
+`Device` embeds `BaseAudited` and keeps the unique compound `(user_id, identifier)`
+index. `user_id` and `identifier` are immutable. Names are trimmed and must contain
+1–128 characters; platforms are one of `ios`, `macos`, `windows`, `linux`, `android`, or
+`other`. Optional model, OS-version, and app-version strings are limited to 64, 32, and
+32 characters respectively. Capabilities are deduplicated and limited to 16 entries;
+supported values are `file_transfer`, `clipboard_sync`, and `status`. A public key, when
+present, is standard base64 encoding of exactly 32 bytes (an Ed25519 public key) and can
+only be set while the stored value is absent or empty. Devices do not currently carry
+server-side presence timestamps.
+
+`Store.Create` validates the complete device and first attempts an atomic resurrection
+of a soft-deleted `(user_id, identifier)` document. Resurrection clears `deleted_at`,
+refreshes metadata and `updated_at`, and preserves `created_at` and the device ID so
+sessions and tokens keep their existing device linkage. If no deleted document matches,
+it inserts; a duplicate-key race triggers one resurrection retry before surfacing
+`esmongo.ErrConflict`. The set-once public-key guard also applies during resurrection.
+
+`ListByUser` uses an `_id` cursor with ascending `_id` order and a limit through the raw
+collection. `GetByID`, `Update`, and `SoftDelete` scope every operation by both owner and
+device ID, so a missing device and another user's device are indistinguishable. All
+active-device reads and updates exclude soft-deleted documents. Updates change only
+supplied fields and bump `updated_at`; deletion sets `deleted_at` and `updated_at`
+atomically. `FindDevice` remains the side-effect-free lookup used during session
+issuance.
 
 ## Discriminated subdocuments: `users.auth_methods`
 
