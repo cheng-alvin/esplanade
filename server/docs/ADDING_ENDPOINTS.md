@@ -23,7 +23,7 @@ An endpoint touches up to five places:
 func Login(svc *service.AuthService) http.HandlerFunc {
     return func(w http.ResponseWriter, r *http.Request) {
         var in loginRequest
-        if !decode(w, r, &in) {
+        if !common.Decode(w, r, &in) {
             return
         }
         pair, err := svc.Login(r.Context(), in.Email, in.Password,
@@ -36,9 +36,10 @@ func Login(svc *service.AuthService) http.HandlerFunc {
 Conventions the existing handlers follow:
 
 - The dependency arrives through the constructor; handlers are not methods on a global.
-- `decode(w, r, &in)` parses the JSON body and writes a 400 `invalid_request` on failure.
-- `requireUserID(w, r)` returns the authenticated user ID or writes a 401 (use it on
-  routes behind `RequireAuth`/`OptionalAuth` that need a user).
+- `common.Decode(w, r, &in)` (shared in `handler/common`) parses the JSON body and
+  writes a 400 `invalid_request` on failure.
+- `common.RequireUserID(w, r)` returns the authenticated user ID or writes a 401 (use
+  it on routes behind `RequireAuth`/`OptionalAuth` that need a user).
 - Path parameters: `r.PathValue("provider")`. Query parameters: `r.URL.Query().Get(...)`.
 - Errors go through `writeError(w, err)`, which walks `errorMappings` with `errors.Is`
   and falls back to a generic 500. Do not compare error strings, and do not write

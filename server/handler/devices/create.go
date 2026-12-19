@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	devicedomain "github.com/cheng-alvin/esplanade/server/devices"
+	"github.com/cheng-alvin/esplanade/server/handler/common"
 	"github.com/cheng-alvin/esplanade/server/respond"
 )
 
@@ -15,7 +16,7 @@ func Create(store *devicedomain.Store) http.HandlerFunc {
 			return
 		}
 		var in createRequest
-		if !decode(w, r, &in) {
+		if !common.Decode(w, r, &in) {
 			return
 		}
 
