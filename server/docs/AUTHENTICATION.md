@@ -93,7 +93,7 @@ All device paths are under `/api/v1/devices`, require a bearer access token thro
 | Route | Body / query | Success |
 | --- | --- | --- |
 | `POST /api/v1/devices` | required `identifier`, `name`, `platform`; optional `model`, `os_version`, `app_version`, `capabilities`, `public_key` | 201 device |
-| `GET /api/v1/devices` | optional `after` hex ObjectID cursor and `limit` (default 50, capped at 100) | 200 `{"items":[...],"next_cursor":"..."}`; cursor omitted when no more results |
+| `GET /api/v1/devices` | none | 200 `{"items":[...]}` |
 | `GET /api/v1/devices/{id}` | none | 200 device |
 | `PATCH /api/v1/devices/{id}` | any of `name`, `platform`, `model`, `os_version`, `app_version`, `capabilities`, `public_key` | 200 updated device |
 | `DELETE /api/v1/devices/{id}` | none | 204, soft delete |
@@ -111,9 +111,9 @@ attempt to replace one returns `public_key_set`.
 
 PATCH leaves omitted fields unchanged. JSON `null` is also treated as omitted rather
 than clearing a field. Model and version fields can be cleared with an empty string,
-and capabilities with an empty array. Listing uses ascending `_id` order and fetches
-one extra item to determine `next_cursor`; it never uses skip-based pagination. Malformed
-cursors return `invalid_cursor`; malformed or non-positive limits return `invalid_limit`.
+and capabilities with an empty array. Listing returns all of the user's devices in
+ascending `_id` order; a user's device count is small enough that pagination is
+unnecessary.
 
 Device handlers return `{"error","code"}`. Mapping lives in
 `handler/devices/errors.go`:
@@ -123,8 +123,6 @@ Device handlers return `{"error","code"}`. Mapping lives in
 | `invalid_request` | 400 | malformed JSON body |
 | `invalid_identifier` | 400 | device identifier failed validation |
 | `invalid_device` | 400 | name, platform, metadata, capabilities, or public key failed validation |
-| `invalid_cursor` | 400 | `after` is not a hex ObjectID |
-| `invalid_limit` | 400 | `limit` is malformed or less than 1 |
 | `invalid_token` | 401 | bearer token missing, invalid, or has an invalid user ID |
 | `device_not_found` | 404 | missing, deleted, malformed, or another user's device ID |
 | `device_conflict` | 409 | an active device already uses the identifier |

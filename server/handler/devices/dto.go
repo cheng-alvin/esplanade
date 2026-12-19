@@ -39,6 +39,5 @@ type deviceResponse struct {
 }
 
 type listResponse struct {
-	Items      []deviceResponse `json:"items"`
-	NextCursor string           `json:"next_cursor,omitempty"`
+	Items []deviceResponse `json:"items"`
 }

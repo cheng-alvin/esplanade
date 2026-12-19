@@ -116,30 +116,20 @@ func (s *Store) resurrect(
 	return nil, translated
 }
 
-// ListByUser returns up to limit active devices in ascending ID order. A zero
-// afterID starts at the beginning; otherwise results start after that ID.
+// ListByUser returns all of the user's active devices in ascending ID order.
 func (s *Store) ListByUser(
 	ctx context.Context,
-	userID, afterID bson.ObjectID,
-	limit int64,
+	userID bson.ObjectID,
 ) ([]Device, error) {
-	if limit < 1 {
-		return nil, ErrInvalidDevice
-	}
 	filter := bson.M{
 		"user_id":    userID,
 		"deleted_at": bson.M{"$exists": false},
-	}
-	if afterID != (bson.ObjectID{}) {
-		filter["_id"] = bson.M{"$gt": afterID}
 	}
 
 	cursor, err := s.manager.Collection().Find(
 		ctx,
 		filter,
-		options.Find().
-			SetSort(bson.D{{Key: "_id", Value: 1}}).
-			SetLimit(limit),
+		options.Find().SetSort(bson.D{{Key: "_id", Value: 1}}),
 	)
 	if err != nil {
 		return nil, esmongo.TranslateError(err)
