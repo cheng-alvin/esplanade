@@ -6,7 +6,7 @@ import (
 
 	esmongo "github.com/cheng-alvin/esplanade/server/db/mongo"
 	devicedomain "github.com/cheng-alvin/esplanade/server/devices"
-	"github.com/cheng-alvin/esplanade/server/handler/common"
+	"github.com/cheng-alvin/esplanade/server/handler"
 	"github.com/cheng-alvin/esplanade/server/respond"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
@@ -15,7 +15,7 @@ func requireUserObjectID(
 	w http.ResponseWriter,
 	r *http.Request,
 ) (bson.ObjectID, bool) {
-	userID, ok := common.RequireUserID(w, r)
+	userID, ok := handler.RequireUserID(w, r)
 	if !ok {
 		return bson.ObjectID{}, false
 	}

@@ -4,14 +4,14 @@ import (
 	"net/http"
 
 	"github.com/cheng-alvin/esplanade/server/auth/service"
-	"github.com/cheng-alvin/esplanade/server/handler/common"
+	"github.com/cheng-alvin/esplanade/server/handler"
 	"github.com/cheng-alvin/esplanade/server/respond"
 )
 
 // Me handles GET /api/v1/auth/me.
 func Me(svc *service.AuthService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		userID, ok := common.RequireUserID(w, r)
+		userID, ok := handler.RequireUserID(w, r)
 		if !ok {
 			return
 		}
