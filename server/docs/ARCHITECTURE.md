@@ -12,6 +12,7 @@ server/
 ├── router/               route registration (health probes + auth/device routes)
 ├── handler/auth/         Auth HTTP handlers, request DTOs, sentinel→HTTP error table
 ├── handler/devices/      Device HTTP handlers, response DTOs, sentinel→HTTP error table
+├── handler/common/       Shared handler helpers (body decode, user preflight)
 ├── auth/
 │   ├── errors.go         auth-wide sentinels (ErrInvalidCredentials, auth-method integrity errors)
 │   ├── jwt/              HS256 access-token Issuer and Verifier
