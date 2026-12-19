@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/cheng-alvin/esplanade/server/auth/service"
+	"github.com/cheng-alvin/esplanade/server/handler/common"
 	"github.com/cheng-alvin/esplanade/server/respond"
 )
 
@@ -12,7 +13,7 @@ import (
 func ForgotPassword(svc *service.AuthService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var in forgotRequest
-		if !decode(w, r, &in) {
+		if !common.Decode(w, r, &in) {
 			return
 		}
 
@@ -38,7 +39,7 @@ func ForgotPassword(svc *service.AuthService) http.HandlerFunc {
 func ResetPassword(svc *service.AuthService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var in resetRequest
-		if !decode(w, r, &in) {
+		if !common.Decode(w, r, &in) {
 			return
 		}
 

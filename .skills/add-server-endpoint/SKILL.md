@@ -43,7 +43,7 @@ dependency:
 // Me handles GET /api/v1/auth/me.
 func Me(svc *service.AuthService) http.HandlerFunc {
     return func(w http.ResponseWriter, r *http.Request) {
-        userID, ok := requireUserID(w, r)
+        userID, ok := common.RequireUserID(w, r)
         if !ok {
             return
         }
@@ -58,7 +58,8 @@ func Me(svc *service.AuthService) http.HandlerFunc {
 ```
 
 - Request body: add an unexported struct with `json` tags to `dto.go`, then
-  `if !decode(w, r, &in) { return }` (writes the 400 for you).
+  `if !common.Decode(w, r, &in) { return }` (writes the 400 for you). Shared handler
+  helpers (`common.Decode`, `common.RequireUserID`) live in `handler/common`.
 - Path value: `r.PathValue("name")`; query: `r.URL.Query().Get("x")`.
 - Errors: `writeError(w, err)` walks the `errorMappings` table (first `errors.Is`
   match wins, otherwise a generic 500 with no internal text). Add an entry for each
@@ -71,7 +72,8 @@ func Me(svc *service.AuthService) http.HandlerFunc {
   hand.
 
 For a brand-new domain, create `handler/<domain>/` with its own `dto.go`, `errors.go`,
-and `helpers.go` mirroring `handler/auth/`.
+and — when it needs helpers beyond `handler/common` — a `helpers.go`, mirroring
+`handler/auth/`.
 
 ## 4. Register the route
 
