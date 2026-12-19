@@ -4,7 +4,7 @@ import (
 	"net/http"
 
 	"github.com/cheng-alvin/esplanade/server/auth/service"
-	"github.com/cheng-alvin/esplanade/server/handler/common"
+	"github.com/cheng-alvin/esplanade/server/handler"
 	"github.com/cheng-alvin/esplanade/server/respond"
 )
 
@@ -12,7 +12,7 @@ import (
 func GoogleLogin(svc *service.AuthService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var in googleRequest
-		if !common.Decode(w, r, &in) {
+		if !handler.Decode(w, r, &in) {
 			return
 		}
 
@@ -29,13 +29,13 @@ func GoogleLogin(svc *service.AuthService) http.HandlerFunc {
 // LinkGoogle handles POST /api/v1/auth/link/google.
 func LinkGoogle(svc *service.AuthService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		userID, ok := common.RequireUserID(w, r)
+		userID, ok := handler.RequireUserID(w, r)
 		if !ok {
 			return
 		}
 
 		var in linkGoogleRequest
-		if !common.Decode(w, r, &in) {
+		if !handler.Decode(w, r, &in) {
 			return
 		}
 

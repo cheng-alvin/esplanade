@@ -1,6 +1,6 @@
-// Package common holds HTTP handler helpers shared across handler domains:
+// Package handler holds HTTP helpers shared across the handler domains:
 // request-body decoding and the authenticated-user preflight.
-package common
+package handler
 
 import (
 	"encoding/json"

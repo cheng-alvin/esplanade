@@ -35,9 +35,9 @@ apple/
 server/
   main.go                startup, wiring, middleware chain, graceful shutdown
   router/                route registration
+  handler/               shared handler helpers (decode, require user)
   handler/auth/          auth HTTP handlers, DTOs, error mapping
   handler/devices/       device HTTP handlers, DTOs, error mapping
-  handler/common/        shared handler helpers (decode, require user)
   auth/                  jwt, token, middleware, providers, repository, service
   devices/               device lookup, validation, and owner-scoped CRUD
   db/mongo/              connection, Manager[T], Base/BaseAudited, error translation

@@ -5,7 +5,7 @@ import (
 
 	esmongo "github.com/cheng-alvin/esplanade/server/db/mongo"
 	devicedomain "github.com/cheng-alvin/esplanade/server/devices"
-	"github.com/cheng-alvin/esplanade/server/handler/common"
+	"github.com/cheng-alvin/esplanade/server/handler"
 	"github.com/cheng-alvin/esplanade/server/respond"
 )
 
@@ -22,7 +22,7 @@ func Update(store *devicedomain.Store) http.HandlerFunc {
 			return
 		}
 		var in updateRequest
-		if !common.Decode(w, r, &in) {
+		if !handler.Decode(w, r, &in) {
 			return
 		}
 
