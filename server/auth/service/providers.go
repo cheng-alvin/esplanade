@@ -30,7 +30,7 @@ func (s *AuthService) Identities(
 		if entry.AuthMethod == nil {
 			return nil, auth.ErrNilAuthMethod
 		}
-		if methodType := entry.AuthMethod.Type(); knownMethodType(methodType) {
+		if methodType := entry.AuthMethod.Type(); methodType.Known() {
 			identities = append(identities, methodType)
 		}
 	}
@@ -52,8 +52,8 @@ func (s *AuthService) UnlinkProvider(ctx context.Context, userID, provider strin
 		return err
 	}
 
-	methodType := authrepo.AuthMethodType(provider)
-	if !knownMethodType(methodType) {
+	methodType, ok := authrepo.ParseAuthMethodType(provider)
+	if !ok {
 		return ErrUnsupportedProvider
 	}
 
@@ -64,7 +64,7 @@ func (s *AuthService) UnlinkProvider(ctx context.Context, userID, provider strin
 			return auth.ErrNilAuthMethod
 		}
 		entryType := entry.AuthMethod.Type()
-		if !knownMethodType(entryType) {
+		if !entryType.Known() {
 			return ErrUnsupportedProvider
 		}
 		linked++
@@ -91,14 +91,4 @@ func (s *AuthService) UnlinkProvider(ctx context.Context, userID, provider strin
 		return err
 	}
 	return nil
-}
-
-var knownMethodTypes = map[authrepo.AuthMethodType]struct{}{
-	authrepo.AuthMethodEmail:  {},
-	authrepo.AuthMethodGoogle: {},
-}
-
-func knownMethodType(t authrepo.AuthMethodType) bool {
-	_, ok := knownMethodTypes[t]
-	return ok
 }

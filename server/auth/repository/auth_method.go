@@ -15,6 +15,22 @@ const (
 	AuthMethodGoogle AuthMethodType = "google"
 )
 
+// ParseAuthMethodType converts a raw discriminator string into an
+// AuthMethodType. The second return value reports whether the binary
+// implements the value; unrecognised input decodes as UnknownMethod rather
+// than erroring.
+func ParseAuthMethodType(raw string) (AuthMethodType, bool) {
+	t := AuthMethodType(raw)
+	return t, t.Known()
+}
+
+// Known reports whether the discriminator has a concrete AuthMethod type in
+// this binary's registry.
+func (t AuthMethodType) Known() bool {
+	_, ok := authMethodRegistry[t]
+	return ok
+}
+
 // AuthMethodCommon holds the fields shared by every auth method entry.
 type AuthMethodCommon struct {
 	ID         bson.ObjectID  `bson:"id" json:"id"`
