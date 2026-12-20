@@ -104,7 +104,8 @@ and the unmaintained `device_ids` / `device_count`. `sessions` carries `user_id`
 ## Devices
 
 `Device` embeds `BaseAudited` and keeps the unique compound `(user_id, identifier)`
-index. `user_id` and `identifier` are immutable. Names are trimmed and must contain
+index. `user_id` and `identifier` are immutable, and `platform` and `model` are fixed
+at registration — `Update` cannot change them. Names are trimmed and must contain
 1–128 characters; platforms are one of `ios`, `macos`, `windows`, `linux`, `android`, or
 `other`. Optional model, OS-version, and app-version strings are limited to 64, 32, and
 32 characters respectively. Capabilities are deduplicated and limited to 16 entries;

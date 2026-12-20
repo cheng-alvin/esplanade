@@ -219,10 +219,6 @@ func (s *Store) Update(
 	if changes.Name != nil {
 		set["name"] = n.required(*changes.Name, maxNameLength)
 	}
-	if changes.Platform != nil {
-		set["platform"] = n.platform(*changes.Platform)
-	}
-	n.optionalField(set, unset, "model", changes.Model, maxModelLength)
 	n.optionalField(set, unset, "os_version", changes.OSVersion, maxVersionLength)
 	n.optionalField(set, unset, "app_version", changes.AppVersion, maxVersionLength)
 	n.capabilitiesField(set, unset, "capabilities", changes.Capabilities)

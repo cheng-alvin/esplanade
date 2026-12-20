@@ -87,10 +87,10 @@ type CreateInput struct {
 	PublicKey    string
 }
 
+// Changes is the mutable subset of Device; platform and model are fixed at
+// registration.
 type Changes struct {
 	Name         *string
-	Platform     *Platform
-	Model        *string
 	OSVersion    *string
 	AppVersion   *string
 	Capabilities *[]Capability
