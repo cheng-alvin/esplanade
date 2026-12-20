@@ -59,11 +59,7 @@ func (s *Store) resurrect(
 	userID bson.ObjectID,
 	input CreateInput,
 ) (*Device, error) {
-	filter := bson.M{
-		"user_id":    userID,
-		"identifier": input.Identifier,
-		"deleted_at": bson.M{"$exists": true},
-	}
+	filter := deletedDeviceFilter(userID, input.Identifier)
 	if input.PublicKey != "" {
 		guardEmptyPublicKey(filter)
 	}
@@ -77,43 +73,47 @@ func (s *Store) resurrect(
 	setOptional(set, unset, "model", input.Model)
 	setOptional(set, unset, "os_version", input.OSVersion)
 	setOptional(set, unset, "app_version", input.AppVersion)
-	if len(input.Capabilities) == 0 {
-		unset["capabilities"] = ""
-	} else {
-		set["capabilities"] = input.Capabilities
-	}
+	setOptionalCapabilities(set, unset, "capabilities", input.Capabilities)
 	if input.PublicKey != "" {
 		set["public_key"] = input.PublicKey
 	}
 
-	var device Device
-	err := s.manager.Collection().FindOneAndUpdate(
-		ctx,
-		filter,
-		updateDocument(set, unset),
-		options.FindOneAndUpdate().SetReturnDocument(options.After),
-	).Decode(&device)
-	if err == nil {
-		return &device, nil
-	}
-	translated := esmongo.TranslateError(err)
-	if input.PublicKey == "" || !errors.Is(translated, esmongo.ErrNotFound) {
-		return nil, translated
+	device, err := s.findOneAndUpdate(ctx, filter, updateDocument(set, unset))
+	if input.PublicKey == "" || !errors.Is(err, esmongo.ErrNotFound) {
+		return device, err
 	}
 
 	var existing Device
-	lookupErr := s.manager.FindOne(ctx, bson.M{
-		"user_id":    userID,
-		"identifier": input.Identifier,
-		"deleted_at": bson.M{"$exists": true},
-	}, &existing)
+	lookupErr := s.manager.FindOne(
+		ctx,
+		deletedDeviceFilter(userID, input.Identifier),
+		&existing,
+	)
 	if lookupErr == nil && existing.PublicKey != "" {
 		return nil, ErrPublicKeySet
 	}
 	if lookupErr != nil && !errors.Is(lookupErr, esmongo.ErrNotFound) {
 		return nil, lookupErr
 	}
-	return nil, translated
+	return nil, err
+}
+
+// findOneAndUpdate runs an update and returns the post-update document, with
+// driver errors translated to package sentinels.
+func (s *Store) findOneAndUpdate(
+	ctx context.Context,
+	filter, update bson.M,
+) (*Device, error) {
+	var device Device
+	if err := s.manager.Collection().FindOneAndUpdate(
+		ctx,
+		filter,
+		update,
+		options.FindOneAndUpdate().SetReturnDocument(options.After),
+	).Decode(&device); err != nil {
+		return nil, esmongo.TranslateError(err)
+	}
+	return &device, nil
 }
 
 // ListByUser returns up to limit active devices in ascending ID order. A zero
@@ -162,6 +162,50 @@ func (s *Store) GetByID(
 	return &device, nil
 }
 
+// optionalField normalizes the optional change into set, or unsets the field
+// when the change clears the value.
+func (n *normalizer) optionalField(
+	set, unset bson.M,
+	key string,
+	value *string,
+	maxLength int,
+) {
+	if value == nil {
+		return
+	}
+	normalized := n.optional(*value, maxLength)
+	if n.err != nil {
+		return
+	}
+	setOptional(set, unset, key, normalized)
+}
+
+// capabilitiesField normalizes the capabilities change into set, or unsets the
+// field when no capabilities remain.
+func (n *normalizer) capabilitiesField(set, unset bson.M, key string, value *[]Capability) {
+	if value == nil {
+		return
+	}
+	capabilities := n.capabilities(*value)
+	if n.err != nil {
+		return
+	}
+	setOptionalCapabilities(set, unset, key, capabilities)
+}
+
+// publicKeyField validates the public key change into set, or unsets the field
+// when the change clears the value.
+func (n *normalizer) publicKeyField(set, unset bson.M, key string, value *string) {
+	if value == nil {
+		return
+	}
+	publicKey := n.publicKey(*value)
+	if n.err != nil {
+		return
+	}
+	setOptional(set, unset, key, publicKey)
+}
+
 // Update applies present changes atomically. Public keys can only be set when
 // the stored key is absent or empty.
 func (s *Store) Update(
@@ -169,77 +213,35 @@ func (s *Store) Update(
 	userID, deviceID bson.ObjectID,
 	changes Changes,
 ) (*Device, error) {
+	n := &normalizer{}
 	set := bson.M{"updated_at": time.Now().UTC()}
 	unset := bson.M{}
 	if changes.Name != nil {
-		name, err := normalizeName(*changes.Name)
-		if err != nil {
-			return nil, err
-		}
-		set["name"] = name
+		set["name"] = n.required(*changes.Name, maxNameLength)
 	}
 	if changes.Platform != nil {
-		if !validPlatform(*changes.Platform) {
-			return nil, ErrInvalidDevice
-		}
-		set["platform"] = *changes.Platform
+		set["platform"] = n.platform(*changes.Platform)
 	}
-	if changes.Model != nil {
-		model, err := normalizeOptional(*changes.Model, maxModelLength)
-		if err != nil {
-			return nil, err
-		}
-		setOptional(set, unset, "model", model)
-	}
-	if changes.OSVersion != nil {
-		osVersion, err := normalizeOptional(*changes.OSVersion, maxVersionLength)
-		if err != nil {
-			return nil, err
-		}
-		setOptional(set, unset, "os_version", osVersion)
-	}
-	if changes.AppVersion != nil {
-		appVersion, err := normalizeOptional(*changes.AppVersion, maxVersionLength)
-		if err != nil {
-			return nil, err
-		}
-		setOptional(set, unset, "app_version", appVersion)
-	}
-	if changes.Capabilities != nil {
-		capabilities, err := normalizeCapabilities(*changes.Capabilities)
-		if err != nil {
-			return nil, err
-		}
-		if len(capabilities) == 0 {
-			unset["capabilities"] = ""
-		} else {
-			set["capabilities"] = capabilities
-		}
-	}
-	if changes.PublicKey != nil {
-		if err := validatePublicKey(*changes.PublicKey); err != nil {
-			return nil, err
-		}
-		setOptional(set, unset, "public_key", *changes.PublicKey)
+	n.optionalField(set, unset, "model", changes.Model, maxModelLength)
+	n.optionalField(set, unset, "os_version", changes.OSVersion, maxVersionLength)
+	n.optionalField(set, unset, "app_version", changes.AppVersion, maxVersionLength)
+	n.capabilitiesField(set, unset, "capabilities", changes.Capabilities)
+	n.publicKeyField(set, unset, "public_key", changes.PublicKey)
+	if n.err != nil {
+		return nil, n.err
 	}
 
 	filter := ownedActive(userID, deviceID)
 	if changes.PublicKey != nil {
 		guardEmptyPublicKey(filter)
 	}
-	var device Device
-	err := s.manager.Collection().FindOneAndUpdate(
-		ctx,
-		filter,
-		updateDocument(set, unset),
-		options.FindOneAndUpdate().SetReturnDocument(options.After),
-	).Decode(&device)
+
+	device, err := s.findOneAndUpdate(ctx, filter, updateDocument(set, unset))
 	if err == nil {
-		return &device, nil
+		return device, nil
 	}
-	translated := esmongo.TranslateError(err)
-	if changes.PublicKey == nil || !errors.Is(translated, esmongo.ErrNotFound) {
-		return nil, translated
+	if changes.PublicKey == nil || !errors.Is(err, esmongo.ErrNotFound) {
+		return nil, err
 	}
 
 	existing, lookupErr := s.GetByID(ctx, userID, deviceID)
@@ -249,7 +251,7 @@ func (s *Store) Update(
 	if existing.PublicKey != "" {
 		return nil, ErrPublicKeySet
 	}
-	return nil, translated
+	return nil, err
 }
 
 func (s *Store) SoftDelete(
@@ -273,6 +275,14 @@ func ownedActive(userID, deviceID bson.ObjectID) bson.M {
 	}
 }
 
+func deletedDeviceFilter(userID bson.ObjectID, identifier string) bson.M {
+	return bson.M{
+		"user_id":    userID,
+		"identifier": identifier,
+		"deleted_at": bson.M{"$exists": true},
+	}
+}
+
 func guardEmptyPublicKey(filter bson.M) {
 	filter["$or"] = []bson.M{
 		{"public_key": bson.M{"$exists": false}},
@@ -286,6 +296,14 @@ func setOptional(set, unset bson.M, key, value string) {
 		return
 	}
 	set[key] = value
+}
+
+func setOptionalCapabilities(set, unset bson.M, key string, capabilities []Capability) {
+	if len(capabilities) == 0 {
+		unset[key] = ""
+		return
+	}
+	set[key] = capabilities
 }
 
 func updateDocument(set, unset bson.M) bson.M {

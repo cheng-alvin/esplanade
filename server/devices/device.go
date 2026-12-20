@@ -24,25 +24,31 @@ const (
 	// maxIdentifierLength keeps the compound unique index key (user_id +
 	// identifier) well within Mongo's 1024-byte index entry limit.
 	maxIdentifierLength = 256
-	maxNameLength        = 128
-	maxModelLength       = 64
-	maxVersionLength     = 32
-	maxCapabilities      = 16
+	maxNameLength       = 128
+	maxModelLength      = 64
+	maxVersionLength    = 32
+	maxCapabilities     = 16
 )
 
-const (
-	PlatformIOS     = "ios"
-	PlatformMacOS   = "macos"
-	PlatformWindows = "windows"
-	PlatformLinux   = "linux"
-	PlatformAndroid = "android"
-	PlatformOther   = "other"
-)
+// Platform enumerates the platforms a device can report.
+type Platform string
 
 const (
-	CapabilityFileTransfer  = "file_transfer"
-	CapabilityClipboardSync = "clipboard_sync"
-	CapabilityStatus        = "status"
+	PlatformIOS     Platform = "ios"
+	PlatformMacOS   Platform = "macos"
+	PlatformWindows Platform = "windows"
+	PlatformLinux   Platform = "linux"
+	PlatformAndroid Platform = "android"
+	PlatformOther   Platform = "other"
+)
+
+// Capability enumerates the features a device can advertise.
+type Capability string
+
+const (
+	CapabilityFileTransfer  Capability = "file_transfer"
+	CapabilityClipboardSync Capability = "clipboard_sync"
+	CapabilityStatus        Capability = "status"
 )
 
 var (
@@ -62,32 +68,32 @@ type Device struct {
 	UserID       bson.ObjectID `bson:"user_id"`
 	Identifier   string        `bson:"identifier"`
 	Name         string        `bson:"name"`
-	Platform     string        `bson:"platform"`
+	Platform     Platform     `bson:"platform"`
 	Model        string        `bson:"model,omitempty"`
 	OSVersion    string        `bson:"os_version,omitempty"`
 	AppVersion   string        `bson:"app_version,omitempty"`
-	Capabilities []string      `bson:"capabilities,omitempty"`
+	Capabilities []Capability `bson:"capabilities,omitempty"`
 	PublicKey    string        `bson:"public_key,omitempty"`
 }
 
 type CreateInput struct {
 	Identifier   string
 	Name         string
-	Platform     string
+	Platform     Platform
 	Model        string
 	OSVersion    string
 	AppVersion   string
-	Capabilities []string
+	Capabilities []Capability
 	PublicKey    string
 }
 
 type Changes struct {
 	Name         *string
-	Platform     *string
+	Platform     *Platform
 	Model        *string
 	OSVersion    *string
 	AppVersion   *string
-	Capabilities *[]string
+	Capabilities *[]Capability
 	PublicKey    *string
 }
 
@@ -100,6 +106,7 @@ func (Device) Indexes() []mongo.IndexModel {
 	}}
 }
 
+// ValidateIdentifier trims and validates a client-generated device identifier.
 func ValidateIdentifier(raw string) (string, error) {
 	identifier := strings.TrimSpace(raw)
 	if identifier == "" || len(identifier) > maxIdentifierLength {
@@ -108,64 +115,100 @@ func ValidateIdentifier(raw string) (string, error) {
 	return identifier, nil
 }
 
-func normalizeCreateInput(input CreateInput) (CreateInput, error) {
-	identifier, err := ValidateIdentifier(input.Identifier)
-	if err != nil {
-		return CreateInput{}, err
-	}
-	name, err := normalizeName(input.Name)
-	if err != nil {
-		return CreateInput{}, err
-	}
-	if !validPlatform(input.Platform) {
-		return CreateInput{}, ErrInvalidDevice
-	}
-	model, err := normalizeOptional(input.Model, maxModelLength)
-	if err != nil {
-		return CreateInput{}, err
-	}
-	osVersion, err := normalizeOptional(input.OSVersion, maxVersionLength)
-	if err != nil {
-		return CreateInput{}, err
-	}
-	appVersion, err := normalizeOptional(input.AppVersion, maxVersionLength)
-	if err != nil {
-		return CreateInput{}, err
-	}
-	capabilities, err := normalizeCapabilities(input.Capabilities)
-	if err != nil {
-		return CreateInput{}, err
-	}
-	if err := validatePublicKey(input.PublicKey); err != nil {
-		return CreateInput{}, err
-	}
-
-	input.Identifier = identifier
-	input.Name = name
-	input.Model = model
-	input.OSVersion = osVersion
-	input.AppVersion = appVersion
-	input.Capabilities = capabilities
-	return input, nil
+// normalizer validates device fields in sequence and keeps the first error so
+// callers can normalize a whole input without per-field error checks.
+type normalizer struct {
+	err error
 }
 
-func normalizeName(raw string) (string, error) {
-	name := strings.TrimSpace(raw)
-	if name == "" || utf8.RuneCountInString(name) > maxNameLength {
-		return "", ErrInvalidDevice
+// identifier trims and validates a device identifier.
+func (n *normalizer) identifier(raw string) string {
+	if n.err != nil {
+		return ""
 	}
-	return name, nil
+	identifier, err := ValidateIdentifier(raw)
+	if err != nil {
+		n.err = err
+		return ""
+	}
+	return identifier
 }
 
-func normalizeOptional(raw string, maxLength int) (string, error) {
+// required trims raw and requires a non-empty value of at most maxLength runes.
+func (n *normalizer) required(raw string, maxLength int) string {
+	value := n.optional(raw, maxLength)
+	if n.err == nil && value == "" {
+		n.err = ErrInvalidDevice
+	}
+	return value
+}
+
+// optional trims raw and allows an empty value of at most maxLength runes.
+func (n *normalizer) optional(raw string, maxLength int) string {
+	if n.err != nil {
+		return ""
+	}
 	value := strings.TrimSpace(raw)
 	if utf8.RuneCountInString(value) > maxLength {
-		return "", ErrInvalidDevice
+		n.err = ErrInvalidDevice
+		return ""
 	}
-	return value, nil
+	return value
 }
 
-func validPlatform(platform string) bool {
+// platform requires one of the known platform values.
+func (n *normalizer) platform(raw Platform) Platform {
+	if n.err != nil {
+		return ""
+	}
+	if !validPlatform(raw) {
+		n.err = ErrInvalidDevice
+		return ""
+	}
+	return raw
+}
+
+// capabilities validates and deduplicates capability values.
+func (n *normalizer) capabilities(raw []Capability) []Capability {
+	if n.err != nil {
+		return nil
+	}
+	seen := make(map[Capability]struct{}, len(raw))
+	unique := make([]Capability, 0, len(raw))
+	for _, capability := range raw {
+		if !validCapability(capability) {
+			n.err = ErrInvalidDevice
+			return nil
+		}
+		if _, ok := seen[capability]; !ok {
+			seen[capability] = struct{}{}
+			unique = append(unique, capability)
+		}
+	}
+	if len(unique) > maxCapabilities {
+		n.err = ErrInvalidDevice
+		return nil
+	}
+	return unique
+}
+
+// publicKey validates an optional base64 Ed25519 public key.
+func (n *normalizer) publicKey(raw string) string {
+	if n.err != nil {
+		return ""
+	}
+	if raw == "" {
+		return ""
+	}
+	decoded, err := base64.StdEncoding.DecodeString(raw)
+	if err != nil || len(decoded) != ed25519.PublicKeySize {
+		n.err = ErrInvalidDevice
+		return ""
+	}
+	return raw
+}
+
+func validPlatform(platform Platform) bool {
 	switch platform {
 	case PlatformIOS, PlatformMacOS, PlatformWindows, PlatformLinux,
 		PlatformAndroid, PlatformOther:
@@ -175,26 +218,7 @@ func validPlatform(platform string) bool {
 	}
 }
 
-func normalizeCapabilities(raw []string) ([]string, error) {
-	seen := make(map[string]struct{}, len(raw))
-	capabilities := make([]string, 0, len(raw))
-	for _, capability := range raw {
-		if !validCapability(capability) {
-			return nil, ErrInvalidDevice
-		}
-		if _, ok := seen[capability]; ok {
-			continue
-		}
-		seen[capability] = struct{}{}
-		capabilities = append(capabilities, capability)
-	}
-	if len(capabilities) > maxCapabilities {
-		return nil, ErrInvalidDevice
-	}
-	return capabilities, nil
-}
-
-func validCapability(capability string) bool {
+func validCapability(capability Capability) bool {
 	switch capability {
 	case CapabilityFileTransfer, CapabilityClipboardSync, CapabilityStatus:
 		return true
@@ -203,15 +227,17 @@ func validCapability(capability string) bool {
 	}
 }
 
-func validatePublicKey(publicKey string) error {
-	if publicKey == "" {
-		return nil
-	}
-	decoded, err := base64.StdEncoding.DecodeString(publicKey)
-	if err != nil || len(decoded) != ed25519.PublicKeySize {
-		return ErrInvalidDevice
-	}
-	return nil
+func normalizeCreateInput(input CreateInput) (CreateInput, error) {
+	n := &normalizer{}
+	input.Identifier = n.identifier(input.Identifier)
+	input.Name = n.required(input.Name, maxNameLength)
+	input.Platform = n.platform(input.Platform)
+	input.Model = n.optional(input.Model, maxModelLength)
+	input.OSVersion = n.optional(input.OSVersion, maxVersionLength)
+	input.AppVersion = n.optional(input.AppVersion, maxVersionLength)
+	input.Capabilities = n.capabilities(input.Capabilities)
+	input.PublicKey = n.publicKey(input.PublicKey)
+	return input, n.err
 }
 
 type Store struct {
