@@ -95,7 +95,7 @@ All device paths are under `/api/v1/devices`, require a bearer access token thro
 | `POST /api/v1/devices` | required `identifier`, `name`, `platform`; optional `model`, `os_version`, `app_version`, `capabilities`, `public_key` | 201 device |
 | `GET /api/v1/devices` | none | 200 `{"items":[...]}` |
 | `GET /api/v1/devices/{id}` | none | 200 device |
-| `PATCH /api/v1/devices/{id}` | any of `name`, `platform`, `model`, `os_version`, `app_version`, `capabilities`, `public_key` | 200 updated device |
+| `PATCH /api/v1/devices/{id}` | any of `name`, `os_version`, `app_version`, `capabilities`, `public_key` | 200 updated device |
 | `DELETE /api/v1/devices/{id}` | none | 204, soft delete |
 
 A device response contains `id`, `user_id`, `identifier`, `name`, `platform`, optional
@@ -105,12 +105,13 @@ are omitted when empty.
 
 Registration validates all metadata and resurrects a soft-deleted device with the same
 `(user_id, identifier)` instead of inserting a duplicate, preserving its stable ID. An
-active duplicate returns `device_conflict`. `identifier` and `user_id` are immutable.
+active duplicate returns `device_conflict`. `identifier`, `user_id`, `platform`, and
+`model` are fixed at registration.
 Public keys are standard base64 encodings of exactly 32 bytes and are set-once; an
 attempt to replace one returns `public_key_set`.
 
 PATCH leaves omitted fields unchanged. JSON `null` is also treated as omitted rather
-than clearing a field. Model and version fields can be cleared with an empty string,
+than clearing a field. Version fields can be cleared with an empty string,
 and capabilities with an empty array. Listing returns all of the user's devices in
 ascending `_id` order; a user's device count is small enough that pagination is
 unnecessary.

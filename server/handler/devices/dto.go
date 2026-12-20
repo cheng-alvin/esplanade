@@ -15,8 +15,6 @@ type createRequest struct {
 
 type updateRequest struct {
 	Name         *string   `json:"name"`
-	Platform     *string   `json:"platform"`
-	Model        *string   `json:"model"`
 	OSVersion    *string   `json:"os_version"`
 	AppVersion   *string   `json:"app_version"`
 	Capabilities *[]string `json:"capabilities"`
