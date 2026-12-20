@@ -28,8 +28,6 @@ func Update(store *devicedomain.Store) http.HandlerFunc {
 
 		device, err := store.Update(r.Context(), userID, deviceID, devicedomain.Changes{
 			Name:         in.Name,
-			Platform:     in.Platform,
-			Model:        in.Model,
 			OSVersion:    in.OSVersion,
 			AppVersion:   in.AppVersion,
 			Capabilities: in.Capabilities,
