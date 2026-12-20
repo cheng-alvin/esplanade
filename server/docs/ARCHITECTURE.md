@@ -9,8 +9,10 @@ Module `github.com/cheng-alvin/esplanade/server` (`go 1.27`). Standard-library
 ```
 server/
 ├── main.go               config → logger → mongo → indexes → repos → services → router → server
-├── router/               route registration (health probes + auth routes)
+├── router/               route registration (health probes + auth/realtime routes)
 ├── handler/auth/         HTTP handlers, request DTOs, sentinel→HTTP error table
+├── handler/realtime/     SSE stream and event-publish handlers
+├── realtime/             concurrent, per-user in-memory event broker
 ├── auth/
 │   ├── errors.go         auth-wide sentinels (ErrInvalidCredentials, auth-method integrity errors)
 │   ├── jwt/              HS256 access-token Issuer and Verifier
@@ -33,18 +35,19 @@ server/
 ## Layering
 
 ```
-handler/auth  →  auth/service  →  auth/repository, devices  →  db/mongo (Manager[T])  →  driver
+handler/auth     →  auth/service  →  auth/repository, devices  →  db/mongo (Manager[T])  →  driver
+handler/realtime →  realtime (in-memory broker)
 ```
 
-- **Handlers** decode JSON, call one service method, and write the result. Failures go
-  through one `errorMappings` table, so every sentinel maps to a stable status and
-  `code`. Anything unmapped becomes a generic 500 with no internal text.
+- **Handlers** decode JSON, call one service method or broker operation, and write the
+  result. Failures go through one `errorMappings` table, so every sentinel maps to a
+  stable status and `code`. Anything unmapped becomes a generic 500 with no internal text.
 - **Service** (`AuthService`) owns flow logic. It depends on concrete repositories,
   `email.Sender`, `google.Verifier`, and `*jwt.Issuer`, supplied through `service.Deps`.
 - **Repositories** hold a `*esmongo.Manager[T]` and build typed `bson.M` filters.
 - **Wiring is explicit.** `main.go` constructs everything; the router receives
-  `router.AuthDeps{Service, Verifier}`; handlers are constructors that close over the
-  service. There are no package-level globals.
+  `router.AuthDeps{Service, Verifier}` and `router.RealtimeDeps`; handlers are
+  constructors that close over their dependencies. There are no package-level globals.
 
 ## Startup (main.go)
 
@@ -54,12 +57,15 @@ handler/auth  →  auth/service  →  auth/repository, devices  →  db/mongo (M
    sessions, password_reset_tokens). A collection not listed there never gets its
    indexes.
 4. Require `ESPLANADE_JWT_SECRET` (fatal when empty); warn when no Google client ID.
-5. Build repositories, the email sender, the `AuthService`, the router, the middleware
-   chain, and the `http.Server`.
-6. Serve; on SIGINT/SIGTERM shut down within `shutdown_timeout`, then disconnect Mongo.
+5. Build repositories, the email sender, the `AuthService`, the realtime broker, the
+   router, the middleware chain, and the `http.Server`.
+6. Serve; on SIGINT/SIGTERM close the broker to release SSE handlers, shut down within
+   `shutdown_timeout`, then disconnect Mongo.
 
 Server limits: `ReadHeaderTimeout` 10s, `ReadTimeout` 30s, `WriteTimeout` 60s,
-`IdleTimeout` 120s, `MaxHeaderBytes` 1 MiB.
+`IdleTimeout` 120s, `MaxHeaderBytes` 1 MiB. SSE handlers use
+`http.ResponseController.SetWriteDeadline` before every write so the global write
+timeout does not terminate an idle stream.
 
 ## Request pipeline
 
