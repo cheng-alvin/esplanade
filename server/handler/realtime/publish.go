@@ -10,7 +10,7 @@ import (
 
 // Publisher is the broker surface used by the publish handler.
 type Publisher interface {
-	PublishForUser(
+	Publish(
 		userID, excludeDeviceID, eventType string,
 		payload json.RawMessage,
 	) (realtimecore.Event, error)
@@ -32,7 +32,7 @@ func Publish(publisher Publisher) http.HandlerFunc {
 		if !decode(w, r, &in) {
 			return
 		}
-		event, err := publisher.PublishForUser(
+		event, err := publisher.Publish(
 			userID,
 			deviceID,
 			in.Type,
