@@ -9,11 +9,12 @@ Module `github.com/cheng-alvin/esplanade/server` (`go 1.27`). Standard-library
 ```
 server/
 ├── main.go               config → logger → mongo → indexes → repos → services → router → server
-├── router/               route registration (health probes + auth/realtime/push routes)
+├── router/               route registration (health probes + auth/battery/push routes)
 ├── handler/auth/         HTTP handlers, request DTOs, sentinel→HTTP error table
-├── handler/realtime/     SSE stream, event-publish, and asynchronous push dispatch
+├── handler/realtime/     shared SSE/publish toolkit for module event endpoints
+├── handler/battery/      battery module's event endpoints
 ├── handler/push/         Native push registration handlers and error mapping
-├── realtime/             concurrent, per-user in-memory event broker
+├── realtime/             concurrent, per-user per-topic in-memory event broker
 ├── push/                 Registration store, metadata-only notifier, APNs and FCM senders
 ├── auth/
 │   ├── errors.go         auth-wide sentinels (ErrInvalidCredentials, auth-method integrity errors)
@@ -38,7 +39,7 @@ server/
 
 ```
 handler/auth     →  auth/service  →  auth/repository, devices  →  db/mongo (Manager[T])  →  driver
-handler/realtime →  realtime (in-memory broker)
+handler/battery  →  handler/realtime (toolkit)  →  realtime (in-memory broker)
                  →  push (asynchronous metadata-only wake-ups)
 handler/push     →  push          →  db/mongo (Manager[T])                  →  driver
 ```
@@ -50,10 +51,10 @@ handler/push     →  push          →  db/mongo (Manager[T])                  
   `email.Sender`, `google.Verifier`, and `*jwt.Issuer`, supplied through `service.Deps`.
 - **Repositories** hold a `*esmongo.Manager[T]` and build typed `bson.M` filters.
 - **Wiring is explicit.** `main.go` constructs everything; the router receives
-  `router.AuthDeps{Service, Verifier}`, `router.RealtimeDeps`, and `router.PushDeps`;
+  `router.AuthDeps{Service, Verifier}`, `router.BatteryDeps`, and `router.PushDeps`;
   handlers are constructors that close over their dependencies. There are no
-  package-level globals. The realtime notifier is optional; a nil
-  `PushDeps.Notifier` skips registration routes.
+  package-level globals. A nil `BatteryDeps.Broker` skips battery event routes,
+  and a nil `PushDeps.Notifier` skips registration routes.
 
 ## Startup (main.go)
 

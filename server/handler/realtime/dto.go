@@ -1,4 +1,6 @@
-// Package realtime implements authenticated event streaming and publishing.
+// Package realtime is the shared toolkit for module-owned event endpoints:
+// the SSE stream and publish handlers, topic derivation, and error mapping
+// over the realtime broker.
 package realtime
 
 import "encoding/json"

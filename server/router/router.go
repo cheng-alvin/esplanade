@@ -10,8 +10,8 @@ import (
 	"github.com/cheng-alvin/esplanade/server/auth/service"
 	esmongo "github.com/cheng-alvin/esplanade/server/db/mongo"
 	authh "github.com/cheng-alvin/esplanade/server/handler/auth"
+	batteryh "github.com/cheng-alvin/esplanade/server/handler/battery"
 	pushh "github.com/cheng-alvin/esplanade/server/handler/push"
-	realtimeh "github.com/cheng-alvin/esplanade/server/handler/realtime"
 	pushcore "github.com/cheng-alvin/esplanade/server/push"
 	realtimecore "github.com/cheng-alvin/esplanade/server/realtime"
 	"github.com/cheng-alvin/esplanade/server/respond"
@@ -22,7 +22,7 @@ import (
 const (
 	healthPath            = "/healthz"
 	readyPath             = "/readyz"
-	eventsPath            = "/api/v1/events"
+	batteryEventsPath     = "/api/v1/battery/{id}/events"
 	pushRegistrationsPath = "/api/v1/push/registrations"
 
 	// authBase prefixes every auth endpoint; the narrower bases below
@@ -43,9 +43,9 @@ type AuthDeps struct {
 	Verifier *jwt.Verifier
 }
 
-// RealtimeDeps are the event broker and authentication collaborators for the
-// realtime endpoints. A nil Broker skips realtime route registration.
-type RealtimeDeps struct {
+// BatteryDeps are the battery module's event collaborators. A nil Broker
+// skips battery event route registration.
+type BatteryDeps struct {
 	Broker            *realtimecore.Broker
 	Notifier          *pushcore.Notifier
 	Verifier          *jwt.Verifier
@@ -66,7 +66,7 @@ type PushDeps struct {
 func New(
 	mongoClient *mongo.Client,
 	auth AuthDeps,
-	realtime RealtimeDeps,
+	battery BatteryDeps,
 	push PushDeps,
 ) *http.ServeMux {
 	mux := http.NewServeMux()
@@ -77,8 +77,8 @@ func New(
 	if auth.Service != nil {
 		registerAuthRoutes(mux, auth)
 	}
-	if realtime.Broker != nil {
-		registerRealtimeRoutes(mux, realtime)
+	if battery.Broker != nil {
+		registerBatteryRoutes(mux, battery)
 	}
 	if push.Notifier != nil {
 		registerPushRoutes(mux, push)
@@ -153,15 +153,15 @@ func registerAuthRoutes(mux *http.ServeMux, auth AuthDeps) {
 	)
 }
 
-func registerRealtimeRoutes(mux *http.ServeMux, deps RealtimeDeps) {
+func registerBatteryRoutes(mux *http.ServeMux, deps BatteryDeps) {
 	handleAll(mux, authmw.RequireAuth(deps.Verifier),
 		route{
-			"GET " + eventsPath,
-			realtimeh.Stream(deps.Broker, deps.HeartbeatInterval),
+			"GET " + batteryEventsPath,
+			batteryh.Stream(deps.Broker, deps.HeartbeatInterval),
 		},
 		route{
-			"POST " + eventsPath,
-			realtimeh.Publish(deps.Broker, deps.Notifier, deps.Logger),
+			"POST " + batteryEventsPath,
+			batteryh.Publish(deps.Broker, deps.Notifier, deps.Logger),
 		},
 	)
 }

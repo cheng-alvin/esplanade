@@ -107,7 +107,7 @@ func main() {
 	mux := router.New(mongoClient, router.AuthDeps{
 		Service:  authService,
 		Verifier: verifier,
-	}, router.RealtimeDeps{
+	}, router.BatteryDeps{
 		Broker:            eventBroker,
 		Notifier:          pushNotifier,
 		Verifier:          verifier,

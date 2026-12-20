@@ -16,13 +16,19 @@ const (
 
 // Subscriber is the broker surface used by the stream handler.
 type Subscriber interface {
-	Subscribe(userID, deviceID string) (*realtimecore.Subscription, error)
+	Subscribe(userID, topic, deviceID string) (*realtimecore.Subscription, error)
 }
 
-// Stream handles GET /api/v1/events. Native browser EventSource cannot set an
+// Stream serves an SSE stream of the events published to the topic the
+// TopicFunc derives from the request; modules bind it to their own
+// "GET .../events" route. Native browser EventSource cannot set an
 // Authorization header, so browsers must use fetch-based streaming; credentials
 // in query parameters are deliberately unsupported.
-func Stream(subscriber Subscriber, heartbeatInterval time.Duration) http.HandlerFunc {
+func Stream(
+	subscriber Subscriber,
+	heartbeatInterval time.Duration,
+	topic TopicFunc,
+) http.HandlerFunc {
 	if heartbeatInterval <= 0 {
 		heartbeatInterval = defaultHeartbeatInterval
 	}
@@ -35,8 +41,12 @@ func Stream(subscriber Subscriber, heartbeatInterval time.Duration) http.Handler
 		if !ok {
 			return
 		}
+		name, ok := topic(w, r)
+		if !ok {
+			return
+		}
 
-		subscription, err := subscriber.Subscribe(userID, deviceID)
+		subscription, err := subscriber.Subscribe(userID, name, deviceID)
 		if err != nil {
 			writeError(w, err)
 			return

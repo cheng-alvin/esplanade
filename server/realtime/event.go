@@ -15,6 +15,7 @@ import (
 var (
 	ErrClosed             = errors.New("realtime: broker closed")
 	ErrInvalidUser        = errors.New("realtime: user id required")
+	ErrInvalidTopic       = errors.New("realtime: invalid event topic")
 	ErrInvalidEventType   = errors.New("realtime: invalid event type")
 	ErrInvalidPayload     = errors.New("realtime: invalid event payload")
 	ErrPayloadTooLarge    = errors.New("realtime: event payload too large")

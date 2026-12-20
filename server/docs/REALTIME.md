@@ -4,27 +4,45 @@ Authenticated devices exchange ephemeral events through an in-memory broker. The
 broker is safe for concurrent use and fans an event out only within the publishing
 user's registry; a subscriber can never receive events for another user.
 
-## Endpoints
+There is no master events endpoint. Each module that needs realtime updates
+defines its own event endpoints in its own handler package and binds them to the
+shared broker, so a stream only ever receives the events of the module and
+subject it asked for.
 
-The event routes require a bearer access token and live outside the `/api/v1/auth`
-prefix.
+## How modules add events
+
+- `realtime/` is the broker: per-user, per-topic, in-memory.
+- `handler/realtime/` is the shared toolkit: the SSE `Stream` and `Publish`
+  handlers, `TopicFunc` topic derivation, and the error table.
+- A module owns its endpoint by binding the toolkit at its own path with its own
+  topic namespace. `handler/battery/` serves `/api/v1/battery/{id}/events` with
+  topics `battery/{id}`. Topics are namespaced per module, so identical subject
+  ids in different modules never share a channel.
+
+## Battery endpoints
+
+Both routes require a bearer access token and live outside the `/api/v1/auth`
+prefix. `{id}` identifies the battery subject — the device whose battery is
+being reported or monitored. The broker is ephemeral and does not verify that
+the subject exists.
 
 | Route | Body | Success |
 | --- | --- | --- |
-| `GET /api/v1/events` | none | `200 text/event-stream` |
-| `POST /api/v1/events` | `type`, `payload` | 202 event envelope |
+| `GET /api/v1/battery/{id}/events` | none | `200 text/event-stream` |
+| `POST /api/v1/battery/{id}/events` | `type`, `payload` | 202 event envelope |
 
 `type` must contain 1–64 characters after trimming whitespace. `payload` must be one
 valid JSON value no larger than `realtime_max_payload_bytes`. Publishing excludes every
-stream belonging to the publishing device and includes the user's other devices. The
-202 response returns the minted envelope even when there are no recipients:
+stream belonging to the publishing device and includes the user's other devices
+subscribed to the same subject. The 202 response returns the minted envelope even when
+there are no recipients:
 
 ```json
 {
   "id": "01933e2d-32d5-4d21-b787-16c2f0f0386f",
-  "type": "clipboard.updated",
+  "type": "battery.level",
   "device_id": "publishing-device-id",
-  "payload": {"ciphertext": "..."},
+  "payload": {"level_percent": 87},
   "created_at": "2026-12-18T12:00:00Z"
 }
 ```
@@ -33,7 +51,7 @@ Each SSE event has the envelope as its JSON `data` and the envelope ID as its SS
 
 ```text
 id: 01933e2d-32d5-4d21-b787-16c2f0f0386f
-data: {"id":"01933e2d-32d5-4d21-b787-16c2f0f0386f","type":"clipboard.updated","device_id":"publishing-device-id","payload":{"ciphertext":"..."},"created_at":"2026-12-18T12:00:00Z"}
+data: {"id":"01933e2d-32d5-4d21-b787-16c2f0f0386f","type":"battery.level","device_id":"publishing-device-id","payload":{"level_percent":87},"created_at":"2026-12-18T12:00:00Z"}
 ```
 
 The stream flushes its headers immediately and sends `: heartbeat` comments at
@@ -64,7 +82,8 @@ After accepting an event, the publish handler dispatches native wake-ups asynchr
 The 202 response never waits for a database lookup or vendor response. Dispatch has a
 10-second bound, and failures are logged rather than added to the response. For each
 active registration, the notifier skips the publishing device and devices with a live
-SSE stream at dispatch time, then sends through the configured platform provider.
+stream for the event's topic at dispatch time, then sends through the configured
+platform provider.
 
 **Wake-ups contain routing metadata only: `event_id` and `event_type`. They never
 contain the event payload or any of its content.** APNs receives a background
@@ -88,11 +107,15 @@ see [CONFIGURATION.md](./CONFIGURATION.md).
 
 - Events have no persistence, replay, or `Last-Event-ID` recovery. Clients must
   resynchronize application state after connecting or reconnecting.
+- Events are scoped by topic: a publish reaches only the user's streams
+  subscribed to the same module and subject. Modules never receive each other's
+  events.
 - Each subscription buffers 16 events. If a slow subscriber fills that buffer, the
   broker drops the subscription and closes its `Done` channel, ending the stream so the
   client can reconnect and resynchronize.
-- At most 16 streams per user are allowed by default. Excess subscriptions receive 429
-  `too_many_subscribers`.
+- At most 16 streams per user are allowed by default, counted across every module
+  and topic. Excess subscriptions receive 429 `too_many_subscribers`.
+- Topics are at most 512 characters including the module namespace.
 - The broker is process-local. It does not fan out between server replicas, and closing
   it during shutdown ends every stream before `http.Server.Shutdown` waits for handlers.
 - Payloads are opaque to the server. Clients must encrypt sensitive payloads end to end;
@@ -107,6 +130,7 @@ Errors use the standard `{"error", "code"}` response.
 | `invalid_request` | 400 | malformed publish or registration JSON body |
 | `invalid_event_type` | 400 | empty or over 64 characters |
 | `invalid_payload` | 400 | missing or invalid JSON payload |
+| `invalid_topic` | 400 | missing subject, or topic over 512 characters |
 | `invalid_platform` | 400 | platform is not `apns` or `fcm` |
 | `invalid_push_token` | 400 | registration token is empty or over 4096 bytes |
 | `invalid_token` | 401 | missing/invalid bearer token or missing token identity claims |

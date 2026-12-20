@@ -23,6 +23,12 @@ var errorMappings = []errorMapping{
 		message: "authentication required",
 	},
 	{
+		err:     realtimecore.ErrInvalidTopic,
+		status:  http.StatusBadRequest,
+		code:    "invalid_topic",
+		message: "event topic must contain between 1 and 512 characters",
+	},
+	{
 		err:     realtimecore.ErrInvalidEventType,
 		status:  http.StatusBadRequest,
 		code:    "invalid_event_type",

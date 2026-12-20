@@ -1,21 +1,25 @@
 // Package realtime provides an in-memory event broker scoped to individual
-// users. Events are ephemeral: there is no persistence, replay, or
-// Last-Event-ID recovery, so clients must resynchronize state after reconnecting.
+// users and the module-defined topics they subscribe to. Events are
+// ephemeral: there is no persistence, replay, or Last-Event-ID recovery, so
+// clients must resynchronize state after reconnecting.
 //
-// Each subscription has a bounded buffer. When a slow subscriber fills it, the
-// broker drops that subscription and closes Done so the stream can reconnect.
-// Closing the broker ends every subscription. Events never fan out across users.
+// Each subscription has a bounded buffer. When a slow subscriber fills it,
+// the broker drops that subscription and closes Done so the stream can
+// reconnect. Closing the broker ends every subscription. Events never fan
+// out across users, and only within the topic they were published to.
 package realtime
 
 import (
 	"encoding/json"
 	"sort"
 	"sync"
+	"unicode/utf8"
 )
 
 const (
 	defaultMaxPayloadBytes       = 16 << 10
 	defaultMaxSubscribersPerUser = 16
+	maxTopicLength               = 512
 	subscriptionBuffer           = 16
 )
 
@@ -26,17 +30,26 @@ type Config struct {
 	MaxSubscribersPerUser int
 }
 
-// Broker fans events out to per-user subscribers and is safe for concurrent use.
+// Broker fans events out to per-user, per-topic subscribers and is safe for
+// concurrent use.
 type Broker struct {
 	maxPayloadBytes       int
 	maxSubscribersPerUser int
 
 	mu     sync.Mutex
-	users  map[string]map[*subscriber]struct{}
+	users  map[string]*userRegistry
 	closed bool
 }
 
+// userRegistry holds one user's subscriptions. count spans every topic so
+// the per-user cap bounds all of a user's module streams together.
+type userRegistry struct {
+	count  int
+	topics map[string]map[*subscriber]struct{}
+}
+
 type subscriber struct {
+	topic    string
 	deviceID string
 	events   chan Event
 	done     chan struct{}
@@ -60,7 +73,7 @@ func New(cfg Config) *Broker {
 	return &Broker{
 		maxPayloadBytes:       cfg.MaxPayloadBytes,
 		maxSubscribersPerUser: cfg.MaxSubscribersPerUser,
-		users:                 make(map[string]map[*subscriber]struct{}),
+		users:                 make(map[string]*userRegistry),
 	}
 }
 
@@ -79,10 +92,15 @@ func (s *Subscription) Close() {
 	s.unsubscribe()
 }
 
-// Subscribe registers one device's stream within exactly one user's registry.
-func (b *Broker) Subscribe(userID, deviceID string) (*Subscription, error) {
+// Subscribe registers one device's stream within exactly one user's topic.
+// Topics are module-owned and namespaced (see handler/realtime.PathTopic),
+// so events of one module or subject never reach another's stream.
+func (b *Broker) Subscribe(userID, topic, deviceID string) (*Subscription, error) {
 	if userID == "" {
 		return nil, ErrInvalidUser
+	}
+	if err := validateTopic(topic); err != nil {
+		return nil, err
 	}
 
 	b.mu.Lock()
@@ -91,21 +109,28 @@ func (b *Broker) Subscribe(userID, deviceID string) (*Subscription, error) {
 		return nil, ErrClosed
 	}
 
-	subscribers := b.users[userID]
-	if len(subscribers) >= b.maxSubscribersPerUser {
-		return nil, ErrTooManySubscribers
+	registry := b.users[userID]
+	if registry == nil {
+		registry = &userRegistry{
+			topics: make(map[string]map[*subscriber]struct{}),
+		}
+		b.users[userID] = registry
 	}
-	if subscribers == nil {
-		subscribers = make(map[*subscriber]struct{})
-		b.users[userID] = subscribers
+	if registry.count >= b.maxSubscribersPerUser {
+		return nil, ErrTooManySubscribers
 	}
 
 	sub := &subscriber{
+		topic:    topic,
 		deviceID: deviceID,
 		events:   make(chan Event, subscriptionBuffer),
 		done:     make(chan struct{}),
 	}
-	subscribers[sub] = struct{}{}
+	if registry.topics[topic] == nil {
+		registry.topics[topic] = make(map[*subscriber]struct{})
+	}
+	registry.topics[topic][sub] = struct{}{}
+	registry.count++
 
 	return &Subscription{
 		events: sub.events,
@@ -116,13 +141,18 @@ func (b *Broker) Subscribe(userID, deviceID string) (*Subscription, error) {
 	}, nil
 }
 
-// ConnectedDevices returns the user's devices with at least one live stream.
-func (b *Broker) ConnectedDevices(userID string) []string {
+// ConnectedDevices returns the user's devices with at least one live stream
+// on the topic — the set a publish to that topic already reached over SSE.
+func (b *Broker) ConnectedDevices(userID, topic string) []string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 
+	registry := b.users[userID]
+	if registry == nil {
+		return nil
+	}
 	unique := make(map[string]struct{})
-	for sub := range b.users[userID] {
+	for sub := range registry.topics[topic] {
 		unique[sub.deviceID] = struct{}{}
 	}
 	devices := make([]string, 0, len(unique))
@@ -133,15 +163,19 @@ func (b *Broker) ConnectedDevices(userID string) []string {
 	return devices
 }
 
-// PublishForUser mints an envelope and fans it out only to userID's devices.
-// An empty excludeDeviceID includes every device; otherwise all streams for
-// that device are skipped. The payload is validated and copied before fan-out.
-func (b *Broker) PublishForUser(
-	userID, excludeDeviceID, eventType string,
+// Publish mints an envelope and fans it out only to the user's subscribers
+// of topic. An empty excludeDeviceID includes every subscribed device;
+// otherwise all streams for that device are skipped. The payload is
+// validated and copied before fan-out.
+func (b *Broker) Publish(
+	userID, topic, excludeDeviceID, eventType string,
 	payload json.RawMessage,
 ) (Event, error) {
 	if userID == "" {
 		return Event{}, ErrInvalidUser
+	}
+	if err := validateTopic(topic); err != nil {
+		return Event{}, err
 	}
 	event, err := newEvent(
 		excludeDeviceID,
@@ -159,7 +193,11 @@ func (b *Broker) PublishForUser(
 		return Event{}, ErrClosed
 	}
 
-	for sub := range b.users[userID] {
+	registry := b.users[userID]
+	if registry == nil {
+		return event, nil
+	}
+	for sub := range registry.topics[topic] {
 		if excludeDeviceID != "" && sub.deviceID == excludeDeviceID {
 			continue
 		}
@@ -180,12 +218,21 @@ func (b *Broker) Close() {
 		return
 	}
 	b.closed = true
-	for _, subscribers := range b.users {
-		for sub := range subscribers {
-			close(sub.done)
+	for _, registry := range b.users {
+		for _, subscribers := range registry.topics {
+			for sub := range subscribers {
+				close(sub.done)
+			}
 		}
 	}
 	b.users = nil
+}
+
+func validateTopic(topic string) error {
+	if topic == "" || utf8.RuneCountInString(topic) > maxTopicLength {
+		return ErrInvalidTopic
+	}
+	return nil
 }
 
 func (b *Broker) unsubscribe(userID string, sub *subscriber) {
@@ -195,7 +242,11 @@ func (b *Broker) unsubscribe(userID string, sub *subscriber) {
 }
 
 func (b *Broker) removeLocked(userID string, sub *subscriber) {
-	subscribers, ok := b.users[userID]
+	registry, ok := b.users[userID]
+	if !ok {
+		return
+	}
+	subscribers, ok := registry.topics[sub.topic]
 	if !ok {
 		return
 	}
@@ -203,8 +254,12 @@ func (b *Broker) removeLocked(userID string, sub *subscriber) {
 		return
 	}
 	delete(subscribers, sub)
+	registry.count--
 	close(sub.done)
 	if len(subscribers) == 0 {
+		delete(registry.topics, sub.topic)
+	}
+	if registry.count == 0 {
 		delete(b.users, userID)
 	}
 }
