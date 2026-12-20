@@ -142,6 +142,7 @@ func (b *Broker) PublishForUser(
 	}
 
 	for sub := range b.users[userID] {
+		// `excludeDeviceID` can be used for device sending the event.
 		if excludeDeviceID != "" && sub.deviceID == excludeDeviceID {
 			continue
 		}
