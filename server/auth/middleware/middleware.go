@@ -125,6 +125,24 @@ func DeviceIDFrom(ctx context.Context) (string, bool) {
 	return id, ok
 }
 
+// Principal is the authenticated caller for the current request.
+type Principal struct {
+	UserID    string
+	DeviceID  string
+	Bootstrap bool
+}
+
+// PrincipalFrom returns the authenticated principal from the request context.
+// Bootstrap is always false today; see docs for the future pairing session model.
+func PrincipalFrom(ctx context.Context) (Principal, bool) {
+	userID, ok := ctx.Value(ctxkey.UserID).(string)
+	if !ok {
+		return Principal{}, false
+	}
+	deviceID, _ := ctx.Value(ctxkey.DeviceID).(string)
+	return Principal{UserID: userID, DeviceID: deviceID, Bootstrap: false}, true
+}
+
 // bearerClaims verifies the request's bearer token. On failure it returns the
 // status/code/message the caller should respond with; on success status is 0.
 func bearerClaims(
