@@ -40,10 +40,11 @@ export default function Page() {
               <Card>
                 <Stack gap="md">
                   <Heading level={3}>Button</Heading>
-                  <Text variant="muted">Three variants, two sizes, and a monospace option.</Text>
+                  <Text variant="muted">Four variants, two sizes, and a monospace option.</Text>
                   <Stack direction="row" gap="sm" className={styles.wrap}>
                     <Button variant="primary">Send files</Button>
                     <Button>Choose destination</Button>
+                    <Button variant="outline">Outline</Button>
                     <Button variant="ghost">Learn more</Button>
                     <Button size="sm" mono>
                       Small mono
