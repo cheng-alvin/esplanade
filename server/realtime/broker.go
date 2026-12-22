@@ -41,10 +41,11 @@ type subscriber struct {
 	done     chan struct{}
 }
 
-// Subscription is one device's bounded event stream.
+// Subscription is one device's bounded event stream. Events remains open;
+// Done is closed when the subscription is dropped or the broker shuts down.
 type Subscription struct {
-	events      <-chan Event
-	done        <-chan struct{}
+	Events      <-chan Event
+	Done        <-chan struct{}
 	unsubscribe func()
 }
 
@@ -61,16 +62,6 @@ func New(cfg Config) *Broker {
 		maxSubscribersPerUser: cfg.MaxSubscribersPerUser,
 		users:                 make(map[string]map[*subscriber]struct{}),
 	}
-}
-
-// Events returns the delivery channel. It remains open; Done signals termination.
-func (s *Subscription) Events() <-chan Event {
-	return s.events
-}
-
-// Done is closed when the subscription is dropped or the broker shuts down.
-func (s *Subscription) Done() <-chan struct{} {
-	return s.done
 }
 
 // Close unregisters the subscription. It is safe to call more than once.
@@ -107,8 +98,8 @@ func (b *Broker) Subscribe(userID, deviceID string) (*Subscription, error) {
 	subscribers[sub] = struct{}{}
 
 	return &Subscription{
-		events: sub.events,
-		done:   sub.done,
+		Events:      sub.events,
+		Done:        sub.done,
 		unsubscribe: func() {
 			b.unsubscribe(userID, sub)
 		},

@@ -65,7 +65,7 @@ func Stream(subscriber Subscriber, heartbeatInterval time.Duration) http.Handler
 			select {
 			case <-r.Context().Done():
 				return
-			case <-subscription.Done():
+			case <-subscription.Done:
 				return
 			case <-heartbeat.C:
 				if err := writeAndFlush(
@@ -75,7 +75,7 @@ func Stream(subscriber Subscriber, heartbeatInterval time.Duration) http.Handler
 				); err != nil {
 					return
 				}
-			case event := <-subscription.Events():
+			case event := <-subscription.Events:
 				if err := writeEvent(w, controller, event); err != nil {
 					return
 				}
