@@ -36,6 +36,16 @@ Durations use Go syntax (`15m`, `720h`). `ESPLANADE_CORS_ORIGINS` is comma-separ
 | `smtp_username` / `smtp_password` | `ESPLANADE_SMTP_USERNAME` / `_PASSWORD` | empty | plain auth is used only when a username is set |
 | `smtp_from` | `ESPLANADE_SMTP_FROM` | empty | e.g. `Esplanade <no-reply@example.com>` |
 | `rate_limit_requests` / `rate_limit_window` | `ESPLANADE_RATE_LIMIT_REQUESTS` / `_WINDOW` | `100` / `1m` | per client IP; non-positive values fall back to these defaults |
+| `battery.max_payload_bytes` | `ESPLANADE_BATTERY_MAX_PAYLOAD_BYTES` | `1024` | max decoded battery payload size, bytes |
+| `battery.max_future_skew` | `ESPLANADE_BATTERY_MAX_FUTURE_SKEW` | `5m` | max accepted clock skew for a device-reported `ts` |
+| `battery.stale_after` | `ESPLANADE_BATTERY_STALE_AFTER` | `10m` | record is reported stale after this without an update; must be `< battery.record_ttl` |
+| `battery.record_ttl` | `ESPLANADE_BATTERY_RECORD_TTL` | `24h` | records not updated within this are swept |
+| `battery.sweep_interval` | `ESPLANADE_BATTERY_SWEEP_INTERVAL` | `1m` | background expiry sweep period |
+| `battery.ownership_cache_ttl` | `ESPLANADE_BATTERY_OWNERSHIP_CACHE_TTL` | `30s` | positive ownership lookups are cached this long |
+| `battery.rate_limit_per_sec` | `ESPLANADE_BATTERY_RATE_LIMIT_PER_SEC` | `1` | per-device token rate |
+| `battery.rate_limit_burst` | `ESPLANADE_BATTERY_RATE_LIMIT_BURST` | `5` | per-device token bucket burst |
+
+Battery keys live under a nested `battery:` mapping in YAML and use the `ESPLANADE_BATTERY_` env prefix. All battery values must be positive, and `battery.stale_after` must be less than `battery.record_ttl`, or `Load()` fails.
 
 ## Production requirements
 
@@ -50,7 +60,9 @@ Durations use Go syntax (`15m`, `720h`). `ESPLANADE_CORS_ORIGINS` is comma-separ
 ## Adding a setting
 
 1. Add a field to `Config` with both `yaml:"..."` and `env:"..."` tags (add
-   `envSeparator:","` for lists).
+   `envSeparator:","` for lists). Nested mappings (e.g. `battery`) instead use
+   `yaml:"..."` + `envPrefix:"..._"` on the parent struct field and plain
+   `env:"..."` tags on the children.
 2. Set a default in `defaults()` when one is safe; leave secrets without a default.
 3. Document it in `config.yaml.example` (secrets only as a commented placeholder) and in
    the table above.
