@@ -115,10 +115,10 @@ func (b *Broker) Subscribe(userID, deviceID string) (*Subscription, error) {
 	}, nil
 }
 
-// PublishForUser mints an envelope and fans it out only to userID's devices.
+// Publish mints an envelope and fans it out only to userID's devices.
 // An empty excludeDeviceID includes every device; otherwise all streams for
 // that device are skipped. The payload is validated and copied before fan-out.
-func (b *Broker) PublishForUser(
+func (b *Broker) Publish(
 	userID, excludeDeviceID, eventType string,
 	payload json.RawMessage,
 ) (Event, error) {
