@@ -70,3 +70,14 @@ app_base_url: ""
 # probes.
 rate_limit_requests: 100
 rate_limit_window: 1m
+
+# Battery state (in-memory)
+# battery:
+#   max_payload_bytes: 1024
+#   max_future_skew: 5m
+#   stale_after: 10m
+#   record_ttl: 24h
+#   sweep_interval: 1m
+#   ownership_cache_ttl: 30s
+#   rate_limit_per_sec: 1
+#   rate_limit_burst: 5
