@@ -12,6 +12,7 @@ import (
 // DeviceDirectory answers whether a device exists and belongs to a user.
 type DeviceDirectory interface {
 	Owns(ctx context.Context, userID, deviceID string) (bool, error)
+	PruneStale(now time.Time)
 }
 
 // CachedDirectory wraps a DeviceDirectory and caches positive answers for a TTL.
@@ -59,13 +60,24 @@ func (c *CachedDirectory) Owns(ctx context.Context, userID, deviceID string) (bo
 	return found, nil
 }
 
-// directDirectory is an unexported adapter over devices.Store that returns
-// (userID, deviceID) as (string, string) for the battery handler's interface.
-type directDirectory struct {
-	store *devicedomain.Store
+func (c *CachedDirectory) PruneStale(now time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for key, entry := range c.cache {
+		if entry.expires.Before(now) {
+			delete(c.cache, key)
+		}
+	}
+	c.inner.PruneStale(now)
 }
 
-func (d *directDirectory) Owns(ctx context.Context, userIDStr, deviceIDStr string) (bool, error) {
+// DirectDirectory is an adapter over devices.Store that returns
+// (userID, deviceID) as (string, string) for the battery handler's interface.
+type DirectDirectory struct {
+	Store *devicedomain.Store
+}
+
+func (d *DirectDirectory) Owns(ctx context.Context, userIDStr, deviceIDStr string) (bool, error) {
 	userID, err := esmongo.ParseObjectID(userIDStr)
 	if err != nil {
 		return false, nil
@@ -75,7 +87,7 @@ func (d *directDirectory) Owns(ctx context.Context, userIDStr, deviceIDStr strin
 		return false, nil
 	}
 
-	_, err = d.store.GetByID(ctx, userID, deviceID)
+	_, err = d.Store.GetByID(ctx, userID, deviceID)
 	if err != nil {
 		if err == esmongo.ErrNotFound {
 			return false, nil
@@ -84,3 +96,6 @@ func (d *directDirectory) Owns(ctx context.Context, userIDStr, deviceIDStr strin
 	}
 	return true, nil
 }
+
+// PruneStale is a no-op since there is no cache to prune.
+func (d *DirectDirectory) PruneStale(now time.Time) {}
