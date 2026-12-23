@@ -7,7 +7,7 @@ import "@esplanade/ui/prose.css";
 
 export const metadata: Metadata = {
   title: "Esplanade UI kit demo",
-  description: "A showcase of Esplanade's twelve UI components and Markdown prose styles.",
+  description: "A showcase of Esplanade's thirteen UI components and Markdown prose styles.",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

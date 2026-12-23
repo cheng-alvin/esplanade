@@ -175,6 +175,19 @@ All buttons are pills (`--radius-pill`) with weight-500 labels and instant
   monospace face.
 - Disabled buttons render at 50% opacity with a default cursor.
 
+### Icon buttons
+
+Icon-only actions use `IconButton` with icons from
+[Lucide](https://lucide.dev/icons/) — the only icon set used in Esplanade
+surfaces. Lucide icons are 24px grid, stroke-based, `stroke-width: 2`; render
+them at 20px (`md`) or 16px (`sm`) and never restyle the stroke. `IconButton`
+is a pill like `Button` with the same four variants and instant hover states;
+`md` is 2.75rem square (44px, the touch-target minimum) and `sm` is 2.25rem.
+Every icon button requires an `aria-label` — the icon is decorative
+(`aria-hidden`) and the label is the accessible name. Icon buttons are for
+single, well-understood actions (close, copy, reveal, delete); anything that
+needs a word uses `Button` instead.
+
 ### Cards & containers
 
 - Bordered variant (default): background `--color-surface`, border
@@ -292,6 +305,8 @@ element seems to need a shadow to be readable, it needs a border instead.
 - Separate content with hairline borders and background shifts
 - Keep hover states instant — a background shift, nothing animated
 - Use monospace for device identifiers, addresses, and commands
+- Use Lucide icons (https://lucide.dev/icons/) for icon buttons — no other
+  icon sets, no emoji as icons
 - Keep density low; one idea per section
 
 ### Don't
@@ -428,7 +443,8 @@ When generating or reviewing Esplanade UI, work from these references.
   line-height 1, a muted 1rem description, and a single primary pill CTA.
   Nothing else on the page."
 - "Render a clipboard entry: monospace text for the copied content inside a
-  squircle --radius-surface filled block, with a ghost pill 'Copy' button."
+  squircle --radius-surface filled block, with a ghost `IconButton` (Lucide
+  `Copy` icon, `aria-label=\"Copy to clipboard\"`)."
 
 ### Iteration guide
 
@@ -443,5 +459,5 @@ When generating or reviewing Esplanade UI, work from these references.
    surface.
 5. Weight is always 400 or 500 — never bold.
 6. If something feels decorated, remove it — less is always more.
-7. Build from the twelve kit components first; add new primitives only when a
+7. Build from the thirteen kit components first; add new primitives only when a
    pattern repeats across surfaces.

@@ -1,8 +1,11 @@
 # Component reference
 
-Complete reference for the twelve components in `@esplanade/ui`. All components
+Complete reference for the thirteen components in `@esplanade/ui`. All components
 accept their native element attributes and `className` unless noted otherwise.
-For the visual language behind these components, see [DESIGN.md](./DESIGN.md).
+Icon-only buttons use `IconButton` with icons from
+[Lucide](https://lucide.dev/icons/), the only icon set used in Esplanade
+surfaces. For the visual language behind these components, see
+[DESIGN.md](./DESIGN.md).
 
 ## Global styles
 
@@ -185,6 +188,36 @@ Scale (weight 500, `--color-text`):
 `HeadingLevel` and `HeadingProps` are exported. Accessibility: pick `level`
 for document outline, not visual size — there is no separate size prop, so
 semantics and styling cannot drift apart. Keep levels in order without skips.
+
+## IconButton
+
+Icon-only pill button for single, well-understood actions. Icons come from
+[Lucide](https://lucide.dev/icons/) — the only icon set used in Esplanade
+surfaces — passed as the `icon` prop.
+
+```tsx
+import { Copy, Trash2 } from "lucide-react";
+
+<IconButton icon={Copy} aria-label="Copy to clipboard" variant="ghost" />
+<IconButton icon={Trash2} aria-label="Delete device" variant="outline" />
+```
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `icon` | `LucideIcon` | — (required) | Lucide icon to render at 16px (`sm`) or 20px (`md`), `stroke-width: 2`. |
+| `variant` | `"primary" \| "secondary" \| "outline" \| "ghost"` | `"secondary"` | Same variants and colors as `Button`. |
+| `size` | `"sm" \| "md"` | `"md"` | Square pill; `md` is 2.75rem (44px touch target), `sm` is 2.25rem. |
+| `aria-label` | `string` | — (required) | Accessible name; the icon itself is `aria-hidden`. |
+| `type` | `"button" \| "submit" \| "reset"` | `"button"` | Defaults away from the browser's `submit`. |
+| `ref` | `Ref<HTMLButtonElement>` | — | Passed to the `button` element. |
+
+Hover states are instant (no transition). Disabled icon buttons render at 50%
+opacity with a default cursor. `IconButtonProps` is exported.
+
+Accessibility: the icon is decorative; the required `aria-label` is the
+accessible name, so it must describe the action ("Delete device", not
+"Trash"). Native `button` element, so keyboard activation behaves natively and
+the focus ring comes from `reset.css`.
 
 ## Link
 

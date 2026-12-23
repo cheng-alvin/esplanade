@@ -1,0 +1,64 @@
+.iconButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+}
+
+.sm {
+  width: 2.25rem;
+  height: 2.25rem;
+}
+
+.md {
+  width: 2.75rem;
+  height: 2.75rem;
+}
+
+.primary {
+  background: var(--color-text);
+  border-color: var(--color-text);
+  color: var(--color-surface);
+}
+
+.primary:hover:not(:disabled) {
+  background: var(--color-text-secondary);
+  border-color: var(--color-text-secondary);
+}
+
+.secondary {
+  background: var(--color-fill);
+  border-color: var(--color-fill);
+  color: var(--color-text-secondary);
+}
+
+.secondary:hover:not(:disabled) {
+  background: var(--color-fill-hover);
+  border-color: var(--color-fill-hover);
+}
+
+.outline {
+  background: var(--color-surface);
+  border-color: var(--color-border-strong);
+  color: var(--color-text-button);
+}
+
+.outline:hover:not(:disabled) {
+  background: var(--color-surface-subtle);
+}
+
+.ghost {
+  background: transparent;
+  color: var(--color-text);
+}
+
+.ghost:hover:not(:disabled) {
+  background: var(--color-surface-subtle);
+}
+
+.iconButton:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

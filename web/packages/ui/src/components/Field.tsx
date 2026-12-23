@@ -2,7 +2,7 @@ import { cloneElement, useId } from "react";
 import clsx from "clsx";
 import type { ComponentProps, ReactElement } from "react";
 
-import styles from "../../styles/components/field.module.css";
+import styles from "../styles/components/field.module.css";
 
 export interface FieldProps extends ComponentProps<"div"> {
   label: string;

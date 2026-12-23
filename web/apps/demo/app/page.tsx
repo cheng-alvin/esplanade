@@ -25,7 +25,7 @@ export default function Page() {
             <Text variant="mono">@esplanade/ui</Text>
             <Heading level={1}>A focused UI kit for the web</Heading>
             <Text>
-              Twelve quiet components for landing pages, built on native elements and the
+              Thirteen quiet components for landing pages, built on native elements and the
               platform&apos;s own font stack.
             </Text>
             <Text variant="muted">

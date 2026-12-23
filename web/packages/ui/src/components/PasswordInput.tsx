@@ -4,9 +4,9 @@ import clsx from "clsx";
 import { useState } from "react";
 import type { ComponentProps } from "react";
 
-import control from "../../styles/components/control.module.css";
-import styles from "../../styles/components/password-input.module.css";
-import surface from "../../styles/components/surface.module.css";
+import control from "../styles/components/control.module.css";
+import styles from "../styles/components/password-input.module.css";
+import surface from "../styles/components/surface.module.css";
 
 export type PasswordInputProps = Omit<ComponentProps<"input">, "type">;
 
