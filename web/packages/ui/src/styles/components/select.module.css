@@ -1,0 +1,25 @@
+.wrapper {
+  position: relative;
+}
+
+.select {
+  --control-padding-end: 2.5rem;
+  display: block;
+}
+
+.select:has(option[value=""]:disabled:checked) {
+  color: var(--color-text-subtle);
+}
+
+.select option {
+  color: var(--color-text);
+}
+
+.chevron {
+  position: absolute;
+  top: 50%;
+  right: 0.75rem;
+  transform: translateY(-50%);
+  color: var(--color-text-muted);
+  pointer-events: none;
+}

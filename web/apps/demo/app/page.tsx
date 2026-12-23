@@ -1,14 +1,19 @@
 import {
   Button,
   Card,
+  CodeBlock,
   Field,
   Heading,
   Link,
+  PasswordInput,
+  Select,
   Stack,
   Text,
+  TextArea,
   TextInput,
 } from "@esplanade/ui";
 
+import { ContactForm } from "./ContactForm";
 import styles from "./page.module.css";
 
 export default function Page() {
@@ -20,7 +25,7 @@ export default function Page() {
             <Text variant="mono">@esplanade/ui</Text>
             <Heading level={1}>A focused UI kit for the web</Heading>
             <Text>
-              Eight monochrome components for landing pages, built on native elements and the
+              Twelve quiet components for landing pages, built on native elements and the
               platform&apos;s own font stack.
             </Text>
             <Text variant="muted">
@@ -92,9 +97,9 @@ export default function Page() {
               <Card className={styles.formCard}>
                 <Stack gap="lg">
                   <Stack gap="sm">
-                    <Heading level={3}>Field &amp; TextInput</Heading>
+                    <Heading level={3}>Form controls</Heading>
                     <Text variant="muted">
-                      Fields connect labels, hints, and errors to their native inputs.
+                      Fields connect labels, hints, and errors to their native controls.
                     </Text>
                   </Stack>
                   <div className={styles.fields}>
@@ -110,11 +115,44 @@ export default function Page() {
                         required
                       />
                     </Field>
+                    <Field label="Password" hint="Use at least 12 characters.">
+                      <PasswordInput name="password" autoComplete="new-password" />
+                    </Field>
+                    <Field label="Destination">
+                      <Select name="destination" placeholder="Choose a device">
+                        <option value="studio-mac">Studio Mac</option>
+                        <option value="pixel-phone">Pixel phone</option>
+                      </Select>
+                    </Field>
+                    <Field label="Unavailable">
+                      <TextInput name="unavailable" defaultValue="Disabled value" disabled />
+                    </Field>
+                    <Field label="Transfer note">
+                      <TextArea name="note" placeholder="What are you sending?" />
+                    </Field>
                   </div>
+                </Stack>
+              </Card>
+
+              <Card>
+                <Stack gap="md">
+                  <Heading level={3}>CodeBlock</Heading>
+                  <CodeBlock>yarn install</CodeBlock>
+                </Stack>
+              </Card>
+
+              <Card variant="filled">
+                <Stack gap="sm">
+                  <Heading level={3}>Summary</Heading>
+                  <Text>Your files move directly between your own devices.</Text>
                 </Stack>
               </Card>
             </div>
           </Stack>
+        </section>
+
+        <section aria-label="Example form" className={styles.narrow}>
+          <ContactForm />
         </section>
 
         <section id="prose" aria-labelledby="prose-title">

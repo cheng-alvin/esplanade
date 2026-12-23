@@ -182,8 +182,9 @@
 
 .prose code {
   padding: 0.125em 0.4em;
-  border-radius: var(--radius-pill);
-  background: var(--color-surface-subtle);
+  border-radius: var(--radius-surface);
+  corner-shape: squircle;
+  background: var(--color-surface-filled);
   font-family: var(--font-mono);
   font-size: 0.875em;
 }
@@ -192,9 +193,10 @@
   margin: 1.5em 0;
   padding: 1rem 1.25rem;
   overflow-x: auto;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-card);
-  background: var(--color-surface);
+  border: 1px solid transparent;
+  border-radius: var(--radius-surface);
+  corner-shape: squircle;
+  background: var(--color-surface-filled);
   font-size: 0.875rem;
   line-height: 1.6;
   tab-size: 2;
@@ -220,7 +222,8 @@
   max-width: 100%;
   height: auto;
   margin: 1.5em auto;
-  border-radius: var(--radius-card);
+  border-radius: var(--radius-surface);
+  corner-shape: squircle;
 }
 
 .prose figure {
@@ -242,7 +245,8 @@
   margin: 1.5em 0;
   padding: 1rem 1.25rem;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-card);
+  border-radius: var(--radius-surface);
+  corner-shape: squircle;
   background: var(--color-surface);
 }
 
@@ -278,4 +282,10 @@
 
 .prose dd {
   margin: 0.25em 0 0 1.5em;
+}
+
+@media (forced-colors: active) {
+  .prose pre {
+    border-color: CanvasText;
+  }
 }

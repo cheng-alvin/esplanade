@@ -2,5 +2,16 @@
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-card);
+  corner-shape: squircle;
   padding: 1.5rem;
+}
+
+.filled {
+  padding: 1.5rem;
+}
+
+@media (min-width: 40rem) {
+  .card {
+    padding: 2rem;
+  }
 }

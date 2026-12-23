@@ -1,6 +1,6 @@
 # @esplanade/demo
 
-Next.js showcase for the eight components in `@esplanade/ui` (including the `outline`
+Next.js showcase for the twelve components in `@esplanade/ui` (including the `outline`
 button variant) and its Markdown prose stylesheet. The app uses the shared light-only
 tokens, native font stack, reset, and source transpilation. See the package's
 [DESIGN.md](../../packages/ui/DESIGN.md) and [COMPONENTS.md](../../packages/ui/COMPONENTS.md).

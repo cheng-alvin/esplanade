@@ -8,6 +8,16 @@
   max-width: 46rem;
 }
 
+.narrow {
+  max-width: 32rem;
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 1.5rem;
+}
+
 .wrap {
   flex-wrap: wrap;
   align-items: center;

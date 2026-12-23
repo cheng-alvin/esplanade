@@ -1,6 +1,6 @@
 import { cloneElement, useId } from "react";
 import clsx from "clsx";
-import type { ComponentProps, ReactElement, ReactNode } from "react";
+import type { ComponentProps, ReactElement } from "react";
 
 import styles from "../../styles/components/field.module.css";
 
@@ -17,24 +17,27 @@ export function Field({ label, hint, error, children, className, ...props }: Fie
   const hintId = `${id}-hint`;
   const errorId = `${id}-error`;
 
-  const describedBy =
-    [hint ? hintId : null, error ? errorId : null].filter(Boolean).join(" ") || undefined;
-
   const control = children as ReactElement<{
     id?: string;
     "aria-describedby"?: string;
     "aria-invalid"?: boolean;
   }>;
+  const controlId = control.props.id ?? id;
+
+  const describedBy =
+    [control.props["aria-describedby"], hint && hintId, error && errorId]
+      .filter(Boolean)
+      .join(" ") || undefined;
 
   const wired = cloneElement(control, {
-    id: control.props.id ?? id,
+    id: controlId,
     "aria-describedby": describedBy,
     ...(error ? { "aria-invalid": true } : {}),
   });
 
   return (
     <div className={clsx(styles.field, className)} {...props}>
-      <label className={styles.label} htmlFor={control.props.id ?? id}>
+      <label className={styles.label} htmlFor={controlId}>
         {label}
       </label>
       {wired}
@@ -45,11 +48,6 @@ export function Field({ label, hint, error, children, className, ...props }: Fie
       ) : null}
       {error ? (
         <p id={errorId} className={styles.error}>
-          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-            <path d="M8 1.5 15 14H1L8 1.5z" fill="currentColor" />
-            <rect x="7.25" y="6" width="1.5" height="4" rx="0.75" fill="var(--color-surface)" />
-            <rect x="7.25" y="11.5" width="1.5" height="1.5" rx="0.75" fill="var(--color-surface)" />
-          </svg>
           {error}
         </p>
       ) : null}
