@@ -14,7 +14,8 @@
     "react-dom": "^19.0.0"
   },
   "dependencies": {
-    "clsx": "^2.1.1"
+    "clsx": "^2.1.1",
+    "lucide-react": "^1.95.0"
   },
   "devDependencies": {
     "@types/react": "^19",

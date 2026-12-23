@@ -1,7 +1,7 @@
 import clsx from "clsx";
 import type { ComponentProps } from "react";
 
-import styles from "../../styles/components/link.module.css";
+import styles from "../styles/components/link.module.css";
 
 export type LinkProps = ComponentProps<"a">;
 

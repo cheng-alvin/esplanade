@@ -1,6 +1,6 @@
 # @esplanade/ui
 
-A focused React UI kit for Esplanade's web surfaces: twelve components on a
+A focused React UI kit for Esplanade's web surfaces: thirteen components on a
 monochrome palette with two functional colors, native elements, hairline
 borders or filled surfaces, and a light-only token set. Component styles use
 CSS Modules; tokens, the reset, and prose typography are global CSS.
@@ -67,6 +67,14 @@ Requires a `label` and one control element. Optional `hint` and `error` strings 
 connected with generated `id`, `htmlFor`, `aria-describedby`, and `aria-invalid`
 attributes while preserving a consumer-provided control `id`. The error state is
 a red message below the hint and a red outline on the control.
+
+### `IconButton`
+
+An icon-only pill button for single, well-understood actions. Icons come from
+[Lucide](https://lucide.dev/icons/) — the only icon set used in Esplanade — passed as the
+`icon` prop (e.g. `<IconButton icon={Copy} aria-label="Copy" />`). Same variants as `Button`;
+`md` is a 44px touch target, `sm` is 2.25rem. `aria-label` is required because the
+icon is decorative.
 
 ### `Heading`
 

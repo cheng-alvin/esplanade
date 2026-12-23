@@ -1,9 +1,9 @@
 import clsx from "clsx";
 import type { ComponentProps } from "react";
 
-import control from "../../styles/components/control.module.css";
-import styles from "../../styles/components/select.module.css";
-import surface from "../../styles/components/surface.module.css";
+import control from "../styles/components/control.module.css";
+import styles from "../styles/components/select.module.css";
+import surface from "../styles/components/surface.module.css";
 
 export interface SelectProps extends ComponentProps<"select"> {
   /** Label of a disabled first option, shown until a value is chosen. */
