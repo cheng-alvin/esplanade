@@ -6,7 +6,8 @@ import "@esplanade/ui/reset.css";
 
 export const metadata: Metadata = {
   title: "Esplanade",
-  description: "Device continuity for every platform.",
+  description:
+    "Esplanade is a local-first continuity layer for your devices — file and photo transfer, clipboard sync, and device status, direct between devices.",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
