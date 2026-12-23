@@ -1,0 +1,12 @@
+.filled {
+  border: 1px solid transparent;
+  border-radius: var(--radius-surface);
+  corner-shape: squircle;
+  background: var(--color-surface-filled);
+}
+
+@media (forced-colors: active) {
+  .filled {
+    border-color: CanvasText;
+  }
+}

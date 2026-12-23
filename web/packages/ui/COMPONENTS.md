@@ -1,6 +1,6 @@
 # Component reference
 
-Complete reference for the eight components in `@esplanade/ui`. All components
+Complete reference for the twelve components in `@esplanade/ui`. All components
 accept their native element attributes and `className` unless noted otherwise.
 For the visual language behind these components, see [DESIGN.md](./DESIGN.md).
 
@@ -15,9 +15,11 @@ import "@esplanade/ui/prose.css";
 ```
 
 - `tokens.css` defines the palette, radii, and font stacks as CSS custom
-  properties, plus monochrome text selection and forced-colors overrides.
+  properties, plus monochrome text selection, forced-colors overrides, and
+  the squircle radius override under `@supports (corner-shape: squircle)`.
 - `reset.css` applies box-sizing and margin resets, body typography, the
-  `:focus-visible` focus ring, and the reduced-motion media query.
+  `:focus-visible` focus ring, weight 500 on `h1`–`h6`, `strong`, `b`, and
+  `th`, and the reduced-motion media query.
 - `prose.css` styles rendered Markdown inside a `.prose` container. Optional —
   import it only where Markdown is rendered.
 
@@ -59,28 +61,58 @@ exported.
 
 Accessibility: native `button` element, so keyboard activation and form
 submission behave natively. The focus ring comes from `reset.css`
-(`:focus-visible`, 2px outline at 50% opacity, offset 2px) and is the only
-chromatic color in the kit.
+(`:focus-visible`, 2px outline at full opacity, offset 2px).
 
 ## Card
 
-Native `div` container: white background, 1px `--color-border` border, 12px
-radius (`--radius-card`), 1.5rem padding. The only non-pill radius in the kit.
+Native `div` container with two variants. The default `bordered` variant has
+a white background, 1px `--color-border` border, squircle `--radius-card`
+(28px, 52px where squircles render), and 1.5rem padding that grows to 2rem
+from 640px wide. The `filled` variant is the grey highlight box for summaries
+and callouts: `--color-surface-filled`, `--radius-surface`, 1.5rem padding,
+no visible border. Don't put form fields inside a filled card.
 
 ```tsx
 <Card>
   <Heading level={3}>Recent transfers</Heading>
   <Text variant="muted">Nothing yet.</Text>
 </Card>
+
+<Card variant="filled">
+  <Text>Your files move directly between your own devices.</Text>
+</Card>
 ```
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
+| `variant` | `"bordered" \| "filled"` | `"bordered"` | `filled` is the grey highlight box. |
 | — | `ComponentProps<"div">` | — | All native `div` attributes, plus `ref`. |
+
+`CardProps` is exported.
 
 Accessibility: a generic container with no semantics of its own. Give cards a
 heading (e.g. `Heading level={3}`) so their purpose is clear to screen-reader
 users navigating by regions or headings.
+
+## CodeBlock
+
+Native `pre` for code outside Markdown — filled surface, no copy button.
+
+```tsx
+<CodeBlock>yarn install</CodeBlock>
+```
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| — | `ComponentProps<"pre">` | — | All native `pre` attributes, plus `ref`. |
+
+Styling: filled surface, squircle `--radius-surface`, 1rem 1.25rem padding,
+0.875rem monospace text, 1.6 line height, horizontal scroll. Wraps a single
+`code` element. `CodeBlockProps` is exported.
+
+Accessibility: the content is plain text in a `pre`; no interactive
+descendants, so keyboard users reach it like any block. Keep the code itself
+free of secrets.
 
 ## Field
 
@@ -93,7 +125,7 @@ wires the accessibility attributes automatically.
 </Field>
 
 <Field label="Device name" error="Enter a name">
-  <TextInput defaultValue="" aria-invalid={undefined} />
+  <TextInput defaultValue="" />
 </Field>
 ```
 
@@ -111,16 +143,14 @@ Wiring behavior:
   the message elements.
 - Applies the generated `id` to the control, and `htmlFor` on the label —
   unless the consumer already set `id` on the control, which is preserved.
-- Sets `aria-describedby` on the control to the hint and error ids that exist
-  (both, either, or none).
-- Sets `aria-invalid="true"` on the control when `error` is provided. It is
-  never removed, so a control rendered inside an error Field always reads as
-  invalid while it is there.
+- Sets `aria-describedby` on the control to its own `aria-describedby`
+  (if any) followed by the hint and error ids that exist.
+- Sets `aria-invalid="true"` on the control when `error` is provided. When
+  `error` is cleared, the control keeps only its own `aria-invalid`.
 
-The error message is grayscale: a warning-triangle icon (decorative,
-`aria-hidden`) followed by 0.8125rem text at weight 500 in `--color-text`.
-Errors are never red — severity is carried by the icon, position, and the
-control's darkened border, not a chromatic hue. `FieldProps` is exported.
+The error message is 0.875rem `--color-error` text with no icon, placed
+below the control (after any hint), and the control gets a
+`--color-error-border` outline. `FieldProps` is exported.
 
 Accessibility notes: pass exactly one control as `children` — `Field` clones
 it to inject the attributes and does not handle multiple children. The hint
@@ -172,6 +202,52 @@ Underline with a 0.2em offset; no hover color change. Accessibility: the
 persistent underline (not color alone) identifies links. Provide a `href` so
 the link is focusable and a discernible text label.
 
+## PasswordInput
+
+Full-width password input with a Show/Hide toggle.
+
+```tsx
+<PasswordInput name="password" autoComplete="new-password" />
+```
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| — | `Omit<ComponentProps<"input">, "type">` | — | All native `input` attributes except `type`, plus `ref`. |
+
+Styling matches the other form fields (filled surface, squircle
+`--radius-surface`, 48px minimum height) with room for the toggle at the end.
+The toggle is a `type="button"` button with an `aria-label` that changes
+with the state (`Show password` / `Hide password`) and a visible Show/Hide
+label. `autoCapitalize`, `autoCorrect`, and `spellCheck` default off. The
+`disabled` prop disables both the input and the toggle. `PasswordInputProps`
+is exported.
+
+Accessibility: the toggle is a real button, keyboard reachable, and carries
+no `aria-pressed` because its accessible name already reflects the state.
+
+## Select
+
+Native `select` with a drawn chevron — not a custom listbox.
+
+```tsx
+<Select name="destination" placeholder="Choose a device">
+  <option value="studio-mac">Studio Mac</option>
+  <option value="pixel-phone">Pixel phone</option>
+</Select>
+```
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `placeholder` | `string` | — | Label of a disabled first option, shown until a value is chosen. |
+| — | `ComponentProps<"select">` | — | All native `select` attributes, plus `ref`. |
+
+Styling matches the other form fields. While the placeholder option is
+selected the text renders in `--color-text-subtle`; once a value is chosen
+it renders in `--color-text`. `SelectProps` is exported.
+
+Accessibility: a native `select`, so keyboard and screen-reader behavior is
+the platform's. The chevron is decorative (`aria-hidden`).
+
 ## Stack
 
 Flex container with preset gaps; the base for block layouts.
@@ -215,11 +291,32 @@ Paragraph for body copy.
 
 Body copy is 1rem with 1.5 line-height in `--color-text`. Use `muted` for
 de-emphasized supporting text; `--color-text-muted` meets WCAG AA on white
-(≈ 4.74:1). `TextProps` is exported.
+(≈ 4.74:1) but not on filled surfaces, so keep muted text off them.
+`TextProps` is exported.
+
+## TextArea
+
+Full-width native textarea with vertical resize.
+
+```tsx
+<TextArea name="note" placeholder="What are you sending?" rows={6} />
+```
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `rows` | `number` | `4` | Visible height; grows with content via resize. |
+| — | `ComponentProps<"textarea">` | — | All native `textarea` attributes, plus `ref`. |
+
+Styling matches the other form fields (filled surface, squircle
+`--radius-surface`, 11px by 15px padding, 1rem text). `TextAreaProps` is
+exported.
+
+Accessibility: same wiring as `TextInput` — render inside a `Field`, or
+provide `aria-label` / `aria-labelledby`.
 
 ## TextInput
 
-Full-width native text input.
+Full-width native text input, for text-like input types only.
 
 ```tsx
 <TextInput placeholder="Device name" />
@@ -229,15 +326,20 @@ Full-width native text input.
 | --- | --- | --- | --- |
 | — | `InputHTMLAttributes<HTMLInputElement>` | — | All native input attributes, plus `ref`. |
 
-Styling: white background, 1px `--color-border` border, pill radius, 10px 20px
-padding, 1rem text. Placeholder text uses `--color-text-subtle`. Hover
-darkens the border to `--color-border-strong`; `aria-invalid="true"`
-darkens it to `--color-text`; disabled text uses `--color-text-muted`.
+Styling: a filled surface — `--color-surface-filled`, no visible border
+(a transparent 1px border lets forced-colors mode draw one), squircle
+`--radius-surface`, 48px minimum height, 11px by 15px padding, 1rem text.
+Placeholder text uses `--color-text-subtle`; disabled text uses
+`--color-text-muted`; there is no hover style. `aria-invalid="true"` adds an
+`--color-error-border` outline; the error message itself comes from the
+wrapping `Field`. The browser's autofill tint is covered with an inset
+shadow matching the filled surface. `TextInput` is for text-like types —
+checkboxes, radios, and files need different styling and are not supported.
 
 Accessibility: render inside a `Field` to get the label and message wiring,
 or provide `aria-label` / `aria-labelledby` when using it standalone. The
-invalid state is signaled by border weight of tone — the border turns black —
-not by color alone, and `Field` sets the attribute for you.
+invalid state is carried by the red outline plus the `Field` message, with
+`aria-invalid` on the control for assistive technology.
 
 ## Markdown prose
 
@@ -258,12 +360,14 @@ Coverage:
   circle → square), muted markers, and task-list checkboxes with
   `accent-color` set to the text color.
 - Blockquotes with a hairline left border and muted text.
-- Inline `code` with a pill radius and subtle background; fenced `pre` blocks
-  as bordered 12px-radius containers with horizontal scroll.
+- Inline `code` on a grey filled surface with a squircle surface radius;
+  fenced `pre` blocks as grey filled surfaces (no visible border) with a
+  squircle surface radius and horizontal scroll.
 - Horizontal rules as hairline top borders.
-- Images (block, centered, 12px radius) and `figure`/`figcaption` with a
-  centered muted caption.
-- `details`/`summary` as bordered 12px-radius disclosure containers.
+- Images (block, centered, squircle surface radius) and `figure`/`figcaption`
+  with a centered muted caption.
+- `details`/`summary` as bordered disclosure containers with a squircle
+  surface radius.
 - `kbd` with a pill radius and hairline border.
 - Definition lists: `dt` at weight 500, indented `dd`.
 - First/last-child margin resets and a 70ch measure at 1.6 line-height.

@@ -1,0 +1,37 @@
+.control {
+  appearance: none;
+  width: 100%;
+  min-height: 3rem;
+  padding: 0.6875rem var(--control-padding-end, 0.9375rem) 0.6875rem 0.9375rem;
+  color: var(--color-text);
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+.control::placeholder {
+  color: var(--color-text-subtle);
+  opacity: 1;
+}
+
+.control:focus-visible {
+  outline-offset: 0;
+}
+
+.control[aria-invalid="true"] {
+  border-color: var(--color-error-border);
+}
+
+.control:disabled {
+  color: var(--color-text-muted);
+  -webkit-text-fill-color: var(--color-text-muted);
+  opacity: 1;
+  cursor: default;
+}
+
+/* Browsers ignore background on autofilled fields; only an inset shadow covers their tint. */
+.control:-webkit-autofill,
+.control:-webkit-autofill:hover,
+.control:-webkit-autofill:focus {
+  box-shadow: 0 0 0 1000px var(--color-surface-filled) inset;
+  -webkit-text-fill-color: var(--color-text);
+}
