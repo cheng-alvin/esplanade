@@ -20,7 +20,7 @@ server/
 │   ├── middleware/       RequireAuth, OptionalAuth, RequireVerifiedEmail, context accessors
 │   ├── providers/email/  email normalisation, password policy, argon2id hashing
 │   ├── providers/google/ Google OIDC ID-token verification
-│   ├── repository/       User, Session, PasswordResetToken documents and typed queries
+│   ├── repository/       User, Session, PasswordResetToken, DeviceOnboardingToken documents and typed queries
 │   └── service/          AuthService: every auth flow
 ├── devices/              Device document, validation, FindDevice and owner-scoped CRUD store
 ├── db/mongo/             client lifecycle, Manager[T], Base / BaseAudited, error translation
@@ -56,8 +56,8 @@ handler/devices  →  devices       →  db/mongo (Manager[T])      →  driver
 1. `config.Load()` and `logging.New(level, env)`.
 2. Connect to Mongo (`esmongo.New`, bounded by connect + server-selection timeouts).
 3. `ensureIndexes` creates every registered collection's indexes (devices, users,
-   sessions, password_reset_tokens). A collection not listed there never gets its
-   indexes.
+   sessions, password_reset_tokens, device_onboarding_tokens). A collection not listed
+   there never gets its indexes.
 4. Require `ESPLANADE_JWT_SECRET` (fatal when empty); warn when no Google client ID.
 5. Build repositories, the email sender, the `AuthService`, the router, the middleware
    chain, and the `http.Server`.
@@ -104,12 +104,6 @@ port 8080. There is no test suite.
 
 ## Known gaps
 
-- **Initial device onboarding is missing.** Every session is bound to a device, and
-  `newSession` only calls `devices.Store.FindDevice`. The authenticated device-creation
-  endpoint can register additional devices but cannot bootstrap the first one, so for
-  an account with no registered device, register/login/Google sign-in still fail with a
-  404 `not_found` (after `Register` has already created the user and queued the
-  verification email). Initial session issuance needs a separate onboarding flow.
 - `users.device_ids` and `users.device_count` exist on the document but nothing
   maintains them.
 - `server/Dockerfile` uses `golang:1.23-alpine`, older than `go 1.27` in `go.mod`.

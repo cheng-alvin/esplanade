@@ -49,6 +49,7 @@ refresh_token_ttl: 720h
 purge_retention: 720h
 verification_token_ttl: 24h
 password_reset_token_ttl: 1h
+onboarding_token_ttl: 10m
 
 # Base URL used to build email verification / password reset links. Leave
 # empty to emit relative links.

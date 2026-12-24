@@ -112,6 +112,18 @@ var errorMappings = []errorMapping{
 		message: "invalid device identifier",
 	},
 	{
+		err:     devices.ErrInvalidDevice,
+		status:  http.StatusBadRequest,
+		code:    "invalid_device",
+		message: "invalid device metadata",
+	},
+	{
+		err:     devices.ErrPublicKeySet,
+		status:  http.StatusConflict,
+		code:    "public_key_set",
+		message: "device public key is already set",
+	},
+	{
 		err:     service.ErrUserNotFound,
 		status:  http.StatusNotFound,
 		code:    "not_found",

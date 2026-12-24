@@ -46,28 +46,30 @@ type Identity struct {
 
 // Deps are the collaborators an AuthService is constructed with.
 type Deps struct {
-	Config      *config.Config
-	Logger      *zap.Logger
-	Users       *authrepo.UserRepository
-	Sessions    *authrepo.SessionRepository
-	ResetTokens *authrepo.PasswordResetRepository
-	Devices     *devices.Store
-	Emails      email.Sender
-	Google      google.Verifier
-	Issuer      *jwt.Issuer
+	Config           *config.Config
+	Logger           *zap.Logger
+	Users            *authrepo.UserRepository
+	Sessions         *authrepo.SessionRepository
+	ResetTokens      *authrepo.PasswordResetRepository
+	OnboardingTokens *authrepo.DeviceOnboardingRepository
+	Devices          *devices.Store
+	Emails           email.Sender
+	Google           google.Verifier
+	Issuer           *jwt.Issuer
 }
 
 // AuthService orchestrates the authentication flows.
 type AuthService struct {
-	cfg         *config.Config
-	logger      *zap.Logger
-	users       *authrepo.UserRepository
-	sessions    *authrepo.SessionRepository
-	resetTokens *authrepo.PasswordResetRepository
-	devices     *devices.Store
-	emails      email.Sender
-	google      google.Verifier
-	issuer      *jwt.Issuer
+	cfg              *config.Config
+	logger           *zap.Logger
+	users            *authrepo.UserRepository
+	sessions         *authrepo.SessionRepository
+	resetTokens      *authrepo.PasswordResetRepository
+	onboardingTokens *authrepo.DeviceOnboardingRepository
+	devices          *devices.Store
+	emails           email.Sender
+	google           google.Verifier
+	issuer           *jwt.Issuer
 
 	// dummyHash gives the login path a comparable cost when the account or
 	// its email method does not exist, so response timing does not reveal
@@ -78,16 +80,17 @@ type AuthService struct {
 func New(deps Deps) *AuthService {
 	dummy, _ := emailprovider.HashPassword("esplanade-timing-equalizer")
 	return &AuthService{
-		cfg:         deps.Config,
-		logger:      deps.Logger,
-		users:       deps.Users,
-		sessions:    deps.Sessions,
-		resetTokens: deps.ResetTokens,
-		devices:     deps.Devices,
-		emails:      deps.Emails,
-		google:      deps.Google,
-		issuer:      deps.Issuer,
-		dummyHash:   dummy,
+		cfg:              deps.Config,
+		logger:           deps.Logger,
+		users:            deps.Users,
+		sessions:         deps.Sessions,
+		resetTokens:      deps.ResetTokens,
+		onboardingTokens: deps.OnboardingTokens,
+		devices:          deps.Devices,
+		emails:           deps.Emails,
+		google:           deps.Google,
+		issuer:           deps.Issuer,
+		dummyHash:        dummy,
 	}
 }
 

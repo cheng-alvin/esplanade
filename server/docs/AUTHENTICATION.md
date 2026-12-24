@@ -57,13 +57,14 @@ All paths are under `/api/v1/auth`. Bodies are JSON.
 
 | Route | Body / query | Success |
 | --- | --- | --- |
-| `POST /register` | `email`, `password`, `device_identifier` | 201 token pair |
-| `POST /login` | `email`, `password`, `device_identifier` | 200 token pair |
+| `POST /register` | `email`, `password`, `device_identifier` | 201 token pair, or 409 `device_onboarding_required` |
+| `POST /login` | `email`, `password`, `device_identifier` | 200 token pair, or 409 `device_onboarding_required` |
 | `POST /refresh` | `refresh_token` | 200 token pair |
 | `GET /verify-email` | query `token` | 200 `{"status":"verified"}` |
-| `POST /google` | `id_token`, `device_identifier` | 200 token pair |
+| `POST /google` | `id_token`, `device_identifier` | 200 token pair, or 409 `device_onboarding_required` |
 | `POST /password/forgot` | `email` | 200 generic message |
 | `POST /password/reset` | `token`, `new_password` | 200 `{"status":"password_reset"}` |
+| `POST /onboard` | `onboarding_token`, `name`, `platform`, optional `model`, `os_version`, `app_version`, `capabilities`, `public_key` | 201 token pair |
 
 **Bearer token required** (`RequireAuth`):
 
@@ -137,15 +138,18 @@ Device handlers return `{"error","code"}`. Mapping lives in
 the password (8–128 bytes) and the device identifier (non-empty, max 256), reject an
 existing account with 409 (registration is deliberately not enumeration-safe), hash with
 argon2id, create the user with an unverified email method and a pending verification
-token in one write, send the verification email in the background, then issue a session.
+token in one write, send the verification email in the background, then issue a session
+(or the device-onboarding response, see *Device onboarding* below).
 
 **Login.** Unknown account, no email method, and wrong password all return the same
 `invalid_credentials` (with a dummy hash verification to equalise timing). A correct
 password on an unverified address returns 403 `email_not_verified` and no session.
 
-**Session issuance.** Resolve the caller's device with `FindDevice(userID, identifier)`,
-store a session (user, device, refresh hash, user agent truncated to 512, timestamps),
-and sign an access token carrying the device ID. See *Device onboarding gap* below.
+**Session issuance.** Resolve the caller's device with `FindDevice(userID, identifier)`.
+On a hit, store a session (user, device, refresh hash, user agent truncated to 512,
+timestamps) and sign an access token carrying the device ID. On a miss, mint a
+single-use onboarding token bound to `(user_id, device_identifier)` and answer
+`409 device_onboarding_required` instead of a session (see *Device onboarding* below).
 
 **Refresh.** Look up by refresh hash; revoked or expired sessions answer 401; a missing
 user revokes the session with reason `user_inactive`; otherwise rotate (compare-and-set)
@@ -208,19 +212,40 @@ Handlers return `{"error", "code"}`. Mapping lives in `handler/auth/errors.go`:
 | `provider_not_found` | 404 | provider not linked |
 | `user_exists` | 409 | registering an existing email |
 | `link_required` | 409 | Google email matches an existing account |
+| `device_onboarding_required` | 409 | credentials valid but no device bound to the identifier |
 | `google_already_linked` | 409 | Google account already linked |
 | `last_auth_method` | 409 | would remove the only sign-in method |
 | `rate_limited` | 429 | per-IP limit exceeded |
 | `internal_error` | 500 | anything unmapped; no internal text is returned |
 
-## Device onboarding gap
+## Device onboarding
 
-Sessions require a registered device, and `newSession` only looks one up
-(`devices.Store.FindDevice`). The authenticated `POST /api/v1/devices` endpoint lets an
-existing session register additional devices, but it cannot bootstrap the first device:
-register, login, and Google sign-in still return 404 `not_found` for accounts with no
-device (and `Register` will already have created the user). Fixing this requires a
-separate initial-onboarding flow, not making `FindDevice` create records.
+Sessions are bound to a device, and the credential flows only *resolve* devices
+(`devices.Store.FindDevice`); they never create them. When credentials are valid
+but no device exists for `device_identifier`, the flow does not 404 — it mints a
+single-use **onboarding token** (256 random bits, SHA-256-hashed at rest, stored in
+`device_onboarding_tokens` with TTL on `purge_at`) bound to the
+`(user_id, device_identifier)` pair and answers `409 device_onboarding_required`
+with `{"error", "code", "onboarding_token", "expires_in"}` (default 10 minutes,
+`onboarding_token_ttl`). Outstanding tokens for the user are invalidated when a new
+one is minted, so at most one token is redeemable at a time. The token is only minted
+after every credential gate has passed (verified email for password login; token
+verification for Google; nothing extra for registration), so redeeming it does not
+re-check credentials.
+
+The client completes onboarding with `POST /api/v1/auth/onboard` (open but
+rate-limited). The body takes `onboarding_token` plus the device metadata
+(`name` and `platform` required; `model`, `os_version`, `app_version`,
+`capabilities` (`file_transfer` / `clipboard_sync` / `status`), and `public_key`
+optional). The device identifier comes from the token, not the body, so a token
+cannot onboard an arbitrary device. The handler validates the input, creates (or
+resurrects) the device via the same `devices.Store.Create` the device endpoints use,
+marks the token used with a compare-and-set, and issues the access/refresh pair
+(`201`). Replaying a used token answers 400 `invalid_token`. Completing onboarding is
+what a first-time sign-up and a sign-in from a previously unknown device both do;
+accounts that signed up before onboarding existed recover by logging in and
+completing it. Registering additional devices afterwards goes through the
+authenticated `POST /api/v1/devices` as before.
 
 ## Security properties
 
@@ -255,5 +280,5 @@ that need the user should use the `requireUserID` helper, which writes the 401.
 ## Deferred
 
 Per-account login throttling; a shared rate-limit store for multi-instance deployments;
-a verification code-entry endpoint; initial device onboarding, pairing, trust, and
-presence tracking; a password-change notification email.
+a verification code-entry endpoint; pairing, trust, and presence tracking; a
+password-change notification email.
