@@ -60,6 +60,7 @@ caller's job.
 | `users` | `User` (audited) | `auth/repository` | unique `email`; unique partial `auth_methods.key` (only where the key exists); sparse `auth_methods.verification_token.token_hash` |
 | `sessions` | `Session` (audited fields, mostly hard-deleted) | `auth/repository` | `user_id`; `refresh_token_hash`; sparse `previous_token_hash`; TTL on `purge_at` (0s) |
 | `password_reset_tokens` | `PasswordResetToken` | `auth/repository` | `token_hash`; `user_id`; TTL on `purge_at` (0s) |
+| `device_onboarding_tokens` | `DeviceOnboardingToken` | `auth/repository` | `token_hash`; `user_id`; TTL on `purge_at` (0s) |
 | `devices` | `Device` (audited) | `devices` | unique compound `(user_id, identifier)` |
 
 Each document type has `CollectionName()` and `Indexes()`. `main.go`'s `ensureIndexes`

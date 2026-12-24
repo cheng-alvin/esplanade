@@ -6,7 +6,8 @@ description: >
   indexes, TTL expiry, soft deletes, or debug how the server talks to the database.
   Use whenever the user wants to store, query, update, or delete something
   persistent, touches server/db/mongo/, auth/repository/ or devices/, or mentions
-  users, sessions, password_reset_tokens, devices, audit fields, purge_at, or
+  users, sessions, password_reset_tokens, device_onboarding_tokens, devices, audit
+  fields, purge_at, or
   NoSQL-injection safety. Builds on the thin esmongo Manager/Base/BaseAudited
   primitives; do not introduce a heavier repository framework.
 ---

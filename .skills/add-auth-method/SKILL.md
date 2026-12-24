@@ -73,8 +73,10 @@ stay consistent with.
 
 ## Gotchas
 
-- Sessions need a device; until device onboarding exists, new sign-in flows share the
-  known gap described in `server/docs/AUTHENTICATION.md`. Don't make `FindDevice`
+- Sessions need a registered device; a new sign-in method inherits the onboarding
+  flow for free because every credential flow routes through `newSession`, which
+  mints an onboarding token when `FindDevice` misses (see
+  `server/docs/AUTHENTICATION.md`, *Device onboarding*). Don't make `FindDevice`
   create records to work around it.
 - Entries with an unrecognised `method` decode to `UnknownMethod` and must survive
   round-trips; never drop or rewrite them.
