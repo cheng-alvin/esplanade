@@ -102,6 +102,7 @@ func registerAuthRoutes(mux *http.ServeMux, auth AuthDeps) {
 		route{"POST " + authBase + "/refresh", authh.Refresh(svc)},
 		route{"GET " + authBase + "/verify-email", authh.VerifyEmail(svc)},
 		route{"POST " + authBase + "/google", authh.GoogleLogin(svc)},
+		route{"POST " + authBase + "/onboard", authh.Onboard(svc)},
 		route{
 			"POST " + authPasswordBase + "/forgot",
 			authh.ForgotPassword(svc),

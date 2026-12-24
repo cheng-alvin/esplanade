@@ -37,6 +37,7 @@ type Config struct {
 	PurgeRetention        time.Duration `yaml:"purge_retention" env:"PURGE_RETENTION"`
 	VerificationTokenTTL  time.Duration `yaml:"verification_token_ttl" env:"VERIFICATION_TOKEN_TTL"`
 	PasswordResetTokenTTL time.Duration `yaml:"password_reset_token_ttl" env:"PASSWORD_RESET_TOKEN_TTL"`
+	OnboardingTokenTTL    time.Duration `yaml:"onboarding_token_ttl" env:"ONBOARDING_TOKEN_TTL"`
 
 	AppBaseURL     string `yaml:"app_base_url" env:"APP_BASE_URL"`
 	GoogleClientID string `yaml:"google_client_id" env:"GOOGLE_CLIENT_ID"`
@@ -75,6 +76,7 @@ func defaults() *Config {
 		PurgeRetention:        720 * time.Hour,
 		VerificationTokenTTL:  24 * time.Hour,
 		PasswordResetTokenTTL: time.Hour,
+		OnboardingTokenTTL:    10 * time.Minute,
 
 		SMTPPort: 587,
 

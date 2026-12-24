@@ -37,7 +37,7 @@ manually).
 | R4  | `sessions` has **no IP field** (the original §3 `ip` mention is dropped).                                                                                                                                                                                                                                                                                                                                                                 |
 | R5  | `POST /auth/logout` accepts an optional `refresh_token` body field for exact-session deletion; without it, deletes the sessions for the `(user_id, device_id)` from the access token. Always 204 (idempotent).                                                                                                                                                                                                                            |
 | R6  | Verification state lives **only** on the `email` auth-method entry (`verified`). App-level email verification is an email/password-only concept; Google sign-in does **not** gate on Google's `email_verified` claim. `RequireVerifiedEmail` passes when the user has a `google` entry **or** the `email` entry's `verified` is `true`.                                                                                                   |
-| R7  | Additional indexes: `sessions.refresh_token_hash`, `sessions.previous_token_hash` (sparse), `password_reset_tokens.token_hash`, `password_reset_tokens.user_id`, unique `devices(user_id, identifier)`.                                                                                                                                                                                                                                   |
+| R7  | Additional indexes: `sessions.refresh_token_hash`, `sessions.previous_token_hash` (sparse), `password_reset_tokens.token_hash`, `password_reset_tokens.user_id`, `device_onboarding_tokens.token_hash`, `device_onboarding_tokens.user_id`, unique `devices(user_id, identifier)`.                                                                                                                                                                                                                                   |
 | R8  | `POST /auth/register` returns **409** for an existing email (registration is not enumeration-safe; only login / forgot / resend are).                                                                                                                                                                                                                                                                                                     |
 | R9  | Constants: verification-token TTL 24h; reset-token TTL 1h; `verification_token.attempts_left` is set to 5 and is **never decremented** this sprint (no code-entry endpoint; the field is reserved for a future one).                                                                                                                                                                                                                       |
 | R11 | `users` is **audited** (the data layer manages `created_at`/`updated_at` directly; no soft-delete field; `User` carries its audit fields directly). `sessions` and `password_reset_tokens` are **lightweight** (no audit fields; hard delete for logout).                                                                                                                                                                                    |
@@ -822,8 +822,9 @@ set; branches 9–12 append theirs):
 | 12     | `POST /api/v1/auth/link/google` → `RequireAuth(...)(authh.LinkGoogle(svc))`                  |
 
 Account authentication never creates a device. The `device_identifier` in auth
-requests resolves an existing device (`FindDevice`); device registration
-(`RegisterDevice`) is an explicit onboarding step.
+requests resolves an existing device (`FindDevice`); device registration is an
+explicit onboarding step (`POST /api/v1/auth/onboard`, redeemable only with the
+single-use onboarding token the credential flows mint on a device miss).
 
 ### Register (branch 7)
 
@@ -980,6 +981,7 @@ consulted for validity.
 | Purge retention          | 30d past effective expiry/invalidation        |
 | Verification token TTL   | 24h; `attempts_left` 5                        |
 | Password reset token TTL | 1h                                            |
+| Onboarding token TTL     | 10m                                           |
 | Rate limit               | 100 requests/min per IP, all routes except health probes |
 | Argon2id                 | m=19456 KiB, t=2, p=1, keyLen=32, salt=16     |
 
@@ -1005,8 +1007,9 @@ consulted for validity.
 - `RequireVerifiedEmail` ships without a consumer (future pairing/transfer endpoints).
 - `users.device_ids` / `users.device_count` are not maintained yet (future
   device-management).
-- Device onboarding is not implemented yet: authentication resolves existing devices
-  with `FindDevice`; `RegisterDevice` is the explicit registration surface for future
-  device-management endpoints.
+- Device onboarding is implemented: credential flows mint a single-use onboarding
+  token when no device exists for the identifier; `POST /api/v1/auth/onboard` redeems
+  it, creates the device (`devices.Store.Create`), and issues the session pair.
+  See AUTHENTICATION.md (Device onboarding).
 - Password-change notification email and `sessions.ip` were flagged and deliberately
   excluded.

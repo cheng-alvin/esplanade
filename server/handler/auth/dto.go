@@ -3,6 +3,10 @@
 // codes; all responses go through the respond package.
 package auth
 
+import (
+	devicedomain "github.com/cheng-alvin/esplanade/server/devices"
+)
+
 // passResetDefaultResponse is the enumeration-safe response for forgot-password
 // and unauthenticated resend-verification: identical whether or not the
 // account exists.
@@ -51,4 +55,15 @@ type googleRequest struct {
 
 type linkGoogleRequest struct {
 	IDToken string `json:"id_token"`
+}
+
+type onboardRequest struct {
+	OnboardingToken string                    `json:"onboarding_token"`
+	Name            string                    `json:"name"`
+	Platform        devicedomain.Platform     `json:"platform"`
+	Model           string                    `json:"model"`
+	OSVersion       string                    `json:"os_version"`
+	AppVersion      string                    `json:"app_version"`
+	Capabilities    []devicedomain.Capability `json:"capabilities"`
+	PublicKey       string                    `json:"public_key"`
 }
