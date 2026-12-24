@@ -6,12 +6,12 @@ Docs and skills hold the details behind the rules.
 
 ## Keeping the docs current
 
-The implementation agent keeps this file up to date. Whenever a change alters the state or
-structure of the project, update this file, the affected subproject `AGENTS.md`, and the
-corresponding docs in the same change. This includes the overview, the repository map, and
-the docs index below; none of them may describe a project that no longer exists. Docs
-describe the code as built; when a doc and the code disagree, the code is the source of
-truth and the disagreement is fixed in the same change.
+Agents working in this repository should continuously try to keep the documentation up
+to date, using the current code as the source of truth. Whenever a change alters the
+state or structure of the project, update this file, the affected subproject `AGENTS.md`,
+and the corresponding docs in the same change. This includes the overview, the repository
+map, and the docs index below; none of them may describe a project that no longer exists.
+When a doc and the code disagree, fix the doc in the same change.
 
 ## Overview
 
@@ -46,19 +46,18 @@ Read the relevant doc or skill before changing the area it covers.
 | Add a BLE GATT service or characteristic | `.skills/ble-peripheral-service/SKILL.md` |
 | Apple client layout and BLE layer | `apple/docs/ARCHITECTURE.md` |
 
-Before implementing anything substantial, check `.skills/` for an applicable skill and
-follow it; skills encode the established conventions and rank ahead of inferring a
-pattern from nearby code. When a skill or doc disagrees with the code, verify against
-the code and update the skill or doc in the same change rather than propagating stale
-guidance. When a change alters behaviour a doc or skill describes, update that doc or
-skill too.
+Before implementing anything substantial, check `.skills/` for an applicable skill. Skills
+capture established practice and are a good starting point, not binding law — apply
+judgment about fit, and say why in the pull request if you deviate. When a skill or doc
+disagrees with the code, verify against the code and update the skill or doc in the same
+change rather than propagating stale guidance. When a change alters behaviour a doc or
+skill describes, update that doc or skill too.
 
 ## Editor Tooling
 
-Check whether the built-in editor tools can perform a needed function before using the
-command line or writing a script. Prefer them for reading, searching, editing, and
-diagnosing the project. Use a command-line tool or script only when the editor tools
-are unavailable or insufficient, and for a justifiable reason.
+When the harness provides built-in tools for a task, prefer them over writing a custom
+script or hand-rolled command to complete it. Fall back to the command line or a script
+only when no built-in tool fits, or the built-in tools are unavailable or insufficient.
 
 ## Execution and Validation
 
@@ -107,11 +106,11 @@ a running narration of the code.
 
 ## Code Quality and Reviewability
 
-Every change is read by a human reviewer. Treat every convention in this file and in
-`.skills/` as a requirement, not a suggestion.
+Every change is read by a human reviewer. The conventions in this file and the playbooks
+in `.skills/` are strong defaults, not unbreakable law — apply judgment, and say so in
+the pull request when you deliberately deviate.
 
-- **Follow all applicable guidelines.** Don't leave a convention for the reviewer to
-  enforce.
+- **Follow the applicable guidelines.** When one genuinely doesn't fit, say so and why.
 - **Self-review before handing off.** Re-read the full diff as a reviewer would; remove
   dead code, unused imports, debug output, and stale commentary.
 - **Write code already formatted** to the language's prevailing style; don't rely on a
@@ -138,8 +137,7 @@ date/time handling in particular.
   local-first or E2E guarantees.
 - **Make additions visible:** declare it in the manifest (e.g. `go.mod`,
   `Package.swift`, `package.json`), and state its name, purpose, and why it beat the
-  alternatives in the pull request description. Leave dependency resolution and lockfile
-  updates (`go mod tidy`, `yarn install`) to the human unless asked.
+  alternatives in the pull request description.
 - **Hand-roll only with a reason**, stated in the pull request description.
 
 ## Branching and Pull Requests
