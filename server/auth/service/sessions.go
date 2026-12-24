@@ -14,7 +14,10 @@ import (
 )
 
 // newSession resolves the caller's device, stores the refresh-token session,
-// and returns the access/refresh pair.
+// and returns the access/refresh pair. When the credentials are valid but no
+// device exists for the identifier, it mints an onboarding token and returns
+// an *OnboardingRequired instead; completing POST /api/v1/auth/onboard then
+// registers the device and issues the pair.
 func (s *AuthService) newSession(
 	ctx context.Context,
 	user *authrepo.User,
@@ -22,6 +25,13 @@ func (s *AuthService) newSession(
 ) (*TokenPair, error) {
 	deviceID, err := s.devices.FindDevice(ctx, user.ID(), deviceIdentifier)
 	if err != nil {
+		if errors.Is(err, esmongo.ErrNotFound) {
+			required, mintErr := s.mintOnboardingToken(ctx, user, deviceIdentifier)
+			if mintErr != nil {
+				return nil, mintErr
+			}
+			return nil, required
+		}
 		return nil, err
 	}
 

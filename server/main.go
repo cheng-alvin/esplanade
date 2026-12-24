@@ -76,15 +76,16 @@ func main() {
 	}
 
 	authService := service.New(service.Deps{
-		Config:      cfg,
-		Logger:      logger,
-		Users:       repos.users,
-		Sessions:    repos.sessions,
-		ResetTokens: repos.resetTokens,
-		Devices:     repos.devices,
-		Emails:      emailSender,
-		Google:      google.New(cfg.GoogleClientID),
-		Issuer:      jwt.NewIssuer(cfg.JWTSecret, cfg.AccessTokenTTL),
+		Config:           cfg,
+		Logger:           logger,
+		Users:            repos.users,
+		Sessions:         repos.sessions,
+		ResetTokens:      repos.resetTokens,
+		OnboardingTokens: repos.onboardingTokens,
+		Devices:          repos.devices,
+		Emails:           emailSender,
+		Google:           google.New(cfg.GoogleClientID),
+		Issuer:           jwt.NewIssuer(cfg.JWTSecret, cfg.AccessTokenTTL),
 	})
 
 	verifier := jwt.NewVerifier(cfg.JWTSecret)
@@ -161,6 +162,10 @@ func ensureIndexes(db *mongo.Database, logger *zap.Logger) {
 		{authrepo.UserCollection, authrepo.User{}.Indexes()},
 		{authrepo.SessionCollection, authrepo.Session{}.Indexes()},
 		{
+			authrepo.DeviceOnboardingCollection,
+			authrepo.DeviceOnboardingToken{}.Indexes(),
+		},
+		{
 			authrepo.PasswordResetCollection,
 			authrepo.PasswordResetToken{}.Indexes(),
 		},
@@ -180,10 +185,11 @@ func ensureIndexes(db *mongo.Database, logger *zap.Logger) {
 
 // repositories bundles the stores built over one database.
 type repositories struct {
-	users       *authrepo.UserRepository
-	sessions    *authrepo.SessionRepository
-	resetTokens *authrepo.PasswordResetRepository
-	devices     *devices.Store
+	users            *authrepo.UserRepository
+	sessions         *authrepo.SessionRepository
+	resetTokens      *authrepo.PasswordResetRepository
+	onboardingTokens *authrepo.DeviceOnboardingRepository
+	devices          *devices.Store
 }
 
 // buildRepositories constructs every auth/device store over db.
@@ -206,6 +212,11 @@ func buildRepositories(db *mongo.Database) repositories {
 			),
 		),
 	)
+	onboardingRepo := authrepo.NewDeviceOnboardingRepository(
+		esmongo.NewManager[authrepo.DeviceOnboardingToken](
+			esmongo.Collection(db, authrepo.DeviceOnboardingCollection),
+		),
+	)
 	deviceStore := devices.NewStore(
 		esmongo.NewManager[devices.Device](
 			esmongo.Collection(db, devices.DeviceCollection),
@@ -213,10 +224,11 @@ func buildRepositories(db *mongo.Database) repositories {
 	)
 
 	return repositories{
-		users:       userRepo,
-		sessions:    sessionRepo,
-		resetTokens: resetRepo,
-		devices:     deviceStore,
+		users:            userRepo,
+		sessions:         sessionRepo,
+		resetTokens:      resetRepo,
+		onboardingTokens: onboardingRepo,
+		devices:          deviceStore,
 	}
 }
 

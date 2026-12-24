@@ -29,6 +29,7 @@ Durations use Go syntax (`15m`, `720h`). `ESPLANADE_CORS_ORIGINS` is comma-separ
 | `purge_retention` | `ESPLANADE_PURGE_RETENTION` | `720h` | added to expiry/invalidation to get `purge_at` |
 | `verification_token_ttl` | `ESPLANADE_VERIFICATION_TOKEN_TTL` | `24h` | |
 | `password_reset_token_ttl` | `ESPLANADE_PASSWORD_RESET_TOKEN_TTL` | `1h` | |
+| `onboarding_token_ttl` | `ESPLANADE_ONBOARDING_TOKEN_TTL` | `10m` | lifetime of the single-use device-onboarding token |
 | `app_base_url` | `ESPLANADE_APP_BASE_URL` | empty | prefix for verify/reset links; empty yields relative links |
 | `google_client_id` | `ESPLANADE_GOOGLE_CLIENT_ID` | empty | unset disables Google sign-in (logs a warning at startup) |
 | `smtp_host` | `ESPLANADE_SMTP_HOST` | empty | unset is allowed only when `env` is `development` |

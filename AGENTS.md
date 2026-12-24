@@ -130,11 +130,8 @@ Module `github.com/cheng-alvin/esplanade/server`, `go 1.27` in `go.mod`.
 - **Secrets:** `ESPLANADE_MONGO_URI`, `ESPLANADE_JWT_SECRET`, and SMTP credentials come
   from the environment or a secret store, never from committed files or logs. Tokens
   are stored only as SHA-256 hashes.
-- **Known gaps (don't paper over them):** device registration requires an existing
-  session, so session issuance cannot succeed for a fresh account (see
-  `server/docs/AUTHENTICATION.md`);
-  `server/Dockerfile` builds with `golang:1.23` while `go.mod` says `go 1.27`; there
-  are no automated tests.
+- **Known gaps (don't paper over them):** `server/Dockerfile` builds with
+  `golang:1.23` while `go.mod` says `go 1.27`; there are no automated tests.
 
 ## Swift Conventions
 
