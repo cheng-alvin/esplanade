@@ -2,38 +2,42 @@
 // endpoints. All responses use explicit DTOs and the respond package.
 package devices
 
+import (
+	devicedomain "github.com/cheng-alvin/esplanade/server/devices"
+)
+
 type createRequest struct {
-	Identifier   string   `json:"identifier"`
-	Name         string   `json:"name"`
-	Platform     string   `json:"platform"`
-	Model        string   `json:"model"`
-	OSVersion    string   `json:"os_version"`
-	AppVersion   string   `json:"app_version"`
-	Capabilities []string `json:"capabilities"`
-	PublicKey    string   `json:"public_key"`
+	Identifier   string                    `json:"identifier"`
+	Name         string                    `json:"name"`
+	Platform     devicedomain.Platform     `json:"platform"`
+	Model        string                    `json:"model"`
+	OSVersion    string                    `json:"os_version"`
+	AppVersion   string                    `json:"app_version"`
+	Capabilities []devicedomain.Capability `json:"capabilities"`
+	PublicKey    string                    `json:"public_key"`
 }
 
 type updateRequest struct {
-	Name         *string   `json:"name"`
-	OSVersion    *string   `json:"os_version"`
-	AppVersion   *string   `json:"app_version"`
-	Capabilities *[]string `json:"capabilities"`
-	PublicKey    *string   `json:"public_key"`
+	Name         *string                    `json:"name"`
+	OSVersion    *string                    `json:"os_version"`
+	AppVersion   *string                    `json:"app_version"`
+	Capabilities *[]devicedomain.Capability `json:"capabilities"`
+	PublicKey    *string                    `json:"public_key"`
 }
 
 type deviceResponse struct {
-	ID           string   `json:"id"`
-	UserID       string   `json:"user_id"`
-	Identifier   string   `json:"identifier"`
-	Name         string   `json:"name"`
-	Platform     string   `json:"platform"`
-	Model        string   `json:"model,omitempty"`
-	OSVersion    string   `json:"os_version,omitempty"`
-	AppVersion   string   `json:"app_version,omitempty"`
-	Capabilities []string `json:"capabilities,omitempty"`
-	PublicKey    string   `json:"public_key,omitempty"`
-	CreatedAt    string   `json:"created_at"`
-	UpdatedAt    string   `json:"updated_at"`
+	ID           string                    `json:"id"`
+	UserID       string                    `json:"user_id"`
+	Identifier   string                    `json:"identifier"`
+	Name         string                    `json:"name"`
+	Platform     devicedomain.Platform     `json:"platform"`
+	Model        string                    `json:"model,omitempty"`
+	OSVersion    string                    `json:"os_version,omitempty"`
+	AppVersion   string                    `json:"app_version,omitempty"`
+	Capabilities []devicedomain.Capability `json:"capabilities,omitempty"`
+	PublicKey    string                    `json:"public_key,omitempty"`
+	CreatedAt    string                    `json:"created_at"`
+	UpdatedAt    string                    `json:"updated_at"`
 }
 
 type listResponse struct {
