@@ -39,7 +39,6 @@ Durations use Go syntax (`15m`, `720h`). `ESPLANADE_CORS_ORIGINS` is comma-separ
 | `rate_limit_requests` / `rate_limit_window` | `ESPLANADE_RATE_LIMIT_REQUESTS` / `_WINDOW` | `100` / `1m` | per client IP; non-positive values fall back to these defaults |
 | `realtime_heartbeat_interval` | `ESPLANADE_REALTIME_HEARTBEAT_INTERVAL` | `30s` | SSE comment heartbeat; non-positive values use the default |
 | `realtime_max_payload_bytes` | `ESPLANADE_REALTIME_MAX_PAYLOAD_BYTES` | `16384` | maximum raw JSON payload size; non-positive values use the default |
-| `realtime_max_subscribers_per_user` | `ESPLANADE_REALTIME_MAX_SUBSCRIBERS_PER_USER` | `16` | active SSE streams per user; non-positive values use the default |
 
 ## Production requirements
 

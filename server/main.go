@@ -90,8 +90,7 @@ func main() {
 	})
 
 	eventBroker := realtime.New(realtime.Config{
-		MaxPayloadBytes:       cfg.RealtimeMaxPayloadBytes,
-		MaxSubscribersPerUser: cfg.RealtimeMaxSubscribersPerUser,
+		MaxPayloadBytes: cfg.RealtimeMaxPayloadBytes,
 	})
 	verifier := jwt.NewVerifier(cfg.JWTSecret)
 	mux := router.New(mongoClient, router.AuthDeps{

@@ -41,12 +41,6 @@ var errorMappings = []errorMapping{
 		message: "event payload exceeds the size limit",
 	},
 	{
-		err:     realtimecore.ErrTooManySubscribers,
-		status:  http.StatusTooManyRequests,
-		code:    "too_many_subscribers",
-		message: "too many active event streams",
-	},
-	{
 		err:     realtimecore.ErrClosed,
 		status:  http.StatusServiceUnavailable,
 		code:    "realtime_unavailable",
