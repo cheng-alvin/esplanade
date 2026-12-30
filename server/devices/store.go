@@ -6,12 +6,13 @@ import (
 	"time"
 
 	esmongo "github.com/cheng-alvin/esplanade/server/db/mongo"
+	"github.com/google/uuid"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
-// Create registers a device or resurrects its soft-deleted document so the
-// stable device ID survives re-registration.
+// Create validates the device, assigns a server-generated identifier, and
+// inserts it.
 func (s *Store) Create(
 	ctx context.Context,
 	userID bson.ObjectID,
@@ -22,14 +23,9 @@ func (s *Store) Create(
 		return nil, err
 	}
 
-	device, err := s.resurrect(ctx, userID, input)
-	if err == nil || !errors.Is(err, esmongo.ErrNotFound) {
-		return device, err
-	}
-
-	device = &Device{
+	device := &Device{
 		UserID:       userID,
-		Identifier:   input.Identifier,
+		Identifier:   uuid.NewString(),
 		Name:         input.Name,
 		Platform:     input.Platform,
 		Model:        input.Model,
@@ -39,63 +35,9 @@ func (s *Store) Create(
 		PublicKey:    input.PublicKey,
 	}
 	if err := s.manager.InsertOne(ctx, device); err != nil {
-		if !errors.Is(err, esmongo.ErrConflict) {
-			return nil, err
-		}
-
-		// A concurrent writer won the unique-key race; it may have inserted an
-		// already-deleted document that this call can still resurrect.
-		resurrected, resurrectErr := s.resurrect(ctx, userID, input)
-		if errors.Is(resurrectErr, esmongo.ErrNotFound) {
-			return nil, err
-		}
-		return resurrected, resurrectErr
+		return nil, err
 	}
 	return device, nil
-}
-
-func (s *Store) resurrect(
-	ctx context.Context,
-	userID bson.ObjectID,
-	input CreateInput,
-) (*Device, error) {
-	filter := deletedDeviceFilter(userID, input.Identifier)
-	if input.PublicKey != "" {
-		guardEmptyPublicKey(filter)
-	}
-
-	set := bson.M{
-		"name":       input.Name,
-		"platform":   input.Platform,
-		"updated_at": time.Now().UTC(),
-	}
-	unset := bson.M{"deleted_at": ""}
-	setOptional(set, unset, "model", input.Model)
-	setOptional(set, unset, "os_version", input.OSVersion)
-	setOptional(set, unset, "app_version", input.AppVersion)
-	setOptionalCapabilities(set, unset, "capabilities", input.Capabilities)
-	if input.PublicKey != "" {
-		set["public_key"] = input.PublicKey
-	}
-
-	device, err := s.findOneAndUpdate(ctx, filter, updateDocument(set, unset))
-	if input.PublicKey == "" || !errors.Is(err, esmongo.ErrNotFound) {
-		return device, err
-	}
-
-	var existing Device
-	lookupErr := s.manager.FindOne(
-		ctx,
-		deletedDeviceFilter(userID, input.Identifier),
-		&existing,
-	)
-	if lookupErr == nil && existing.PublicKey != "" {
-		return nil, ErrPublicKeySet
-	}
-	if lookupErr != nil && !errors.Is(lookupErr, esmongo.ErrNotFound) {
-		return nil, lookupErr
-	}
-	return nil, err
 }
 
 // findOneAndUpdate runs an update and returns the post-update document, with
@@ -258,14 +200,6 @@ func ownedActive(userID, deviceID bson.ObjectID) bson.M {
 		"_id":        deviceID,
 		"user_id":    userID,
 		"deleted_at": bson.M{"$exists": false},
-	}
-}
-
-func deletedDeviceFilter(userID bson.ObjectID, identifier string) bson.M {
-	return bson.M{
-		"user_id":    userID,
-		"identifier": identifier,
-		"deleted_at": bson.M{"$exists": true},
 	}
 }
 

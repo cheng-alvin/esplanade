@@ -226,7 +226,7 @@ type Device struct {
 	DeletedAt *time.Time    `bson:"deleted_at,omitempty"`
 
 	UserID     bson.ObjectID `bson:"user_id"`
-	Identifier string        `bson:"identifier"` // client-generated, opaque
+	Identifier string        `bson:"identifier"` // server-generated, opaque
 }
 ```
 
@@ -508,16 +508,16 @@ func NewStore(collection *mongo.Collection) *Store
 // devices.ErrInvalidDeviceIdentifier.
 func (s *Store) FindDevice(ctx context.Context, userID bson.ObjectID, identifier string) (bson.ObjectID, error)
 
-// RegisterDevice creates a device document during device onboarding and returns
-// its ID. A duplicate (userID, identifier) returns esmongo.ErrConflict. Invalid
-// identifiers return devices.ErrInvalidDeviceIdentifier.
-func (s *Store) RegisterDevice(ctx context.Context, userID bson.ObjectID, identifier string) (bson.ObjectID, error)
+// Create validates a device, assigns a server-generated identifier, and inserts
+// it. A duplicate (userID, identifier) returns esmongo.ErrConflict.
+func (s *Store) Create(ctx context.Context, userID bson.ObjectID, input CreateInput) (*Device, error)
 ```
 
 Device creation is explicit. Authentication resolves existing devices with
-`FindDevice` and never creates one on a lookup miss; `RegisterDevice` belongs to
-device onboarding, not account registration. Neither method maintains
-`users.device_ids` / `users.device_count` (future device-management owns those).
+`FindDevice` and never creates one on a lookup miss; `Create` belongs to device
+onboarding, not account authentication, and generates the identifier server side.
+Neither method maintains `users.device_ids` / `users.device_count` (future
+device-management owns those).
 
 ### 7.10 `server/auth/repository` (branch 5)
 
@@ -834,7 +834,8 @@ set; branches 9–12 append theirs):
 Account authentication never creates a device. When supplied, `device_identifier`
 resolves an existing device (`FindDevice`) and an unknown identifier is rejected as
 `ErrInvalidCredentials`; omitting it explicitly requests onboarding, minting a
-single-use token for the separate `POST /api/v1/devices` step.
+single-use token for the separate `POST /api/v1/devices` step, whose `Store.Create`
+generates the identifier server side and returns it to the client.
 
 ### Register (branch 7)
 
@@ -1019,7 +1020,8 @@ consulted for validity.
   device-management).
 - Device onboarding is implemented: credential flows mint a single-use onboarding
   token when `device_identifier` is omitted; `POST /api/v1/devices` redeems it,
-  creates the device (`devices.Store.Create`), and issues the session pair.
-  See AUTHENTICATION.md (Device onboarding).
+  creates the device with a server-generated identifier (`devices.Store.Create`), and
+  issues the session pair plus the created device. See AUTHENTICATION.md (Device
+  onboarding).
 - Password-change notification email and `sessions.ip` were flagged and deliberately
   excluded.

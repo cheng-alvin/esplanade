@@ -10,8 +10,7 @@ import (
 )
 
 // Create handles POST /api/v1/devices. It redeems the onboarding token minted
-// by a credential flow, registers the device it was bound to, and issues the
-// session pair.
+// by a credential flow, creates the device, and issues the session pair.
 func Create(svc *authservice.AuthService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var in createRequest
@@ -19,11 +18,10 @@ func Create(svc *authservice.AuthService) http.HandlerFunc {
 			return
 		}
 
-		pair, err := svc.OnboardDevice(
+		session, err := svc.OnboardDevice(
 			r.Context(),
 			in.OnboardingToken,
 			devicedomain.CreateInput{
-				Identifier:   in.Identifier,
 				Name:         in.Name,
 				Platform:     in.Platform,
 				Model:        in.Model,
@@ -38,6 +36,11 @@ func Create(svc *authservice.AuthService) http.HandlerFunc {
 			writeError(w, err)
 			return
 		}
-		respond.JSON(w, http.StatusCreated, pair)
+		respond.JSON(w, http.StatusCreated, createResponse{
+			AccessToken:  session.TokenPair.AccessToken,
+			RefreshToken: session.TokenPair.RefreshToken,
+			ExpiresIn:    session.TokenPair.ExpiresIn,
+			Device:       newDeviceResponse(session.Device),
+		})
 	}
 }

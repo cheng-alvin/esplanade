@@ -89,15 +89,15 @@ Health probes (`/healthz`, `/readyz`) are unauthenticated and outside this prefi
 
 Device paths are under `/api/v1/devices`. `POST /api/v1/devices` is the
 initial-onboarding endpoint: it is open (no bearer token) and requires a single-use
-onboarding token in the body, which it redeems to create/resurrect the device and issue
-the session pair. A valid access token cannot create a device; a device is only created
+onboarding token in the body, which it redeems to create the device and issue the
+session pair. A valid access token cannot create a device; a device is only created
 when a user registers or signs in from a device that has no registered device yet. All
 other device paths require a bearer access token through `RequireAuth` and only operate
 on the authenticated user's devices. Bodies are JSON.
 
 | Route | Body / query | Success |
 | --- | --- | --- |
-| `POST /api/v1/devices` | required `onboarding_token`, `identifier` (must match if the token is identifier-bound), `name`, `platform`; optional `model`, `os_version`, `app_version`, `capabilities`, `public_key` | 201 token pair |
+| `POST /api/v1/devices` | required `onboarding_token`, `name`, `platform`; optional `model`, `os_version`, `app_version`, `capabilities`, `public_key` | 201 token pair + device with server-generated `identifier` |
 | `GET /api/v1/devices` | none | 200 `{"items":[...]}` |
 | `GET /api/v1/devices/{id}` | none | 200 device |
 | `PATCH /api/v1/devices/{id}` | any of `name`, `os_version`, `app_version`, `capabilities`, `public_key` | 200 updated device |
@@ -108,11 +108,10 @@ A device response contains `id`, `user_id`, `identifier`, `name`, `platform`, op
 `updated_at`. IDs are hex ObjectID strings and timestamps are RFC3339. Optional fields
 are omitted when empty.
 
-Device creation validates all metadata and resurrects a soft-deleted device with the same
-`(user_id, identifier)` instead of inserting a duplicate, preserving its stable ID. An
-active duplicate returns `device_conflict` (the onboarding path treats a racing
-onboarding conflict as success and issues the session). `identifier`, `user_id`,
-`platform`, and `model` are fixed at registration.
+Device creation validates all metadata and creates the device with a server-generated
+UUID `identifier`, returned in the 201 response so the client can persist it and use it
+as `device_identifier` in auth flows. `identifier`, `user_id`, `platform`, and `model`
+are fixed at registration.
 Public keys are standard base64 encodings of exactly 32 bytes and are set-once; an
 attempt to replace one returns `public_key_set`.
 
@@ -128,12 +127,11 @@ Device handlers return `{"error","code"}`. Mapping lives in
 | code | Status | Cause |
 | --- | --- | --- |
 | `invalid_request` | 400 | malformed JSON body |
-| `invalid_identifier` | 400 | device identifier failed validation |
 | `invalid_device` | 400 | name, platform, metadata, capabilities, or public key failed validation |
-| `invalid_token` | 400 | onboarding token invalid, expired, reused, or supplied identifier mismatch |
+| `invalid_token` | 400 | onboarding token invalid, expired, or reused |
 | `invalid_token` | 401 | bearer token missing, invalid, or has an invalid user ID |
 | `device_not_found` | 404 | missing, deleted, malformed, or another user's device ID |
-| `device_conflict` | 409 | an active device already uses the identifier |
+| `device_conflict` | 409 | a generated identifier collided with an existing device |
 | `public_key_set` | 409 | device public key is already set |
 | `rate_limited` | 429 | per-IP limit exceeded |
 | `internal_error` | 500 | anything unmapped; no internal text is returned |
@@ -239,8 +237,7 @@ no device lookup is performed, and the flow succeeds with `202 Accepted` and
 `{"status":"onboarding_required","onboarding_token","expires_in"}` (default 10
 minutes, `onboarding_token_ttl`) rather than a session. It mints a single-use
 **onboarding token** (256 random bits, SHA-256-hashed at rest, stored in
-`device_onboarding_tokens` with TTL on `purge_at`) associated with the user (and
-bound to a device identifier only when one is attached to the token record). The
+`device_onboarding_tokens` with TTL on `purge_at`) associated with the user. The
 response is not an error: it is differentiated from a full session by the `202`
 status and by carrying `onboarding_token` instead of `access_token` /
 `refresh_token`. Outstanding tokens for the user are invalidated when a new one is
@@ -254,19 +251,19 @@ existing device for the user. A missing device returns 401 `invalid_credentials`
 an incorrect login, not an onboarding token.
 
 The client completes onboarding with `POST /api/v1/devices` (open but
-rate-limited; not behind `RequireAuth`). The body takes `onboarding_token`, the
-device `identifier`, and device metadata (`name` and `platform` required; `model`,
-`os_version`, `app_version`, `capabilities` (`file_transfer` / `clipboard_sync` /
-`status`), and `public_key` optional). An unbound token takes the identifier from the
-request; an identifier-bound token requires the supplied identifier to match or the
-request is rejected with 400 `invalid_token`. The handler validates the input,
-creates (or resurrects) the device via the same `devices.Store.Create` the device
-endpoints use, marks the token used with a compare-and-set, and issues the
-access/refresh pair (`201`). Replaying a used token answers 400 `invalid_token`.
-Completing onboarding is what a first-time sign-up and a sign-in from a new device
-both do by omitting `device_identifier` at the credential endpoint and then calling
-`POST /api/v1/devices`; accounts that signed up before onboarding existed recover by
-signing in without an identifier and completing it.
+rate-limited; not behind `RequireAuth`). The body takes `onboarding_token` and device
+metadata (`name` and `platform` required; `model`, `os_version`, `app_version`,
+`capabilities` (`file_transfer` / `clipboard_sync` / `status`), and `public_key`
+optional). The handler validates the input, consumes the token with a
+compare-and-set, creates the device via the same `devices.Store.Create` the device
+endpoints use — which generates the device identifier server-side as a UUID — and
+issues the access/refresh pair (`201`). The 201 body carries the token pair plus the
+created `device` object, so the client persists `device.identifier` and sends it as
+`device_identifier` on future credential flows. Replaying a used token answers 400
+`invalid_token`. Completing onboarding is what a first-time sign-up and a sign-in
+from a new device both do by omitting `device_identifier` at the credential endpoint
+and then calling `POST /api/v1/devices`; accounts that signed up before onboarding
+existed recover by signing in without an identifier and completing it.
 
 `POST /api/v1/devices` is the only device-creation endpoint and never accepts a bearer
 access token as authorization. An already-authenticated device cannot create another

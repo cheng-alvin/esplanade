@@ -27,12 +27,6 @@ var errorMappings = []errorMapping{
 		message: "invalid or expired onboarding token",
 	},
 	{
-		err:     devicedomain.ErrInvalidDeviceIdentifier,
-		status:  http.StatusBadRequest,
-		code:    "invalid_identifier",
-		message: "invalid device identifier",
-	},
-	{
 		err:     devicedomain.ErrInvalidDevice,
 		status:  http.StatusBadRequest,
 		code:    "invalid_device",
