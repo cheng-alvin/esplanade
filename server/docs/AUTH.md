@@ -602,6 +602,16 @@ type TokenPair struct {
 	ExpiresIn    int    `json:"expires_in"`
 }
 
+type OnboardingRequired struct {
+	Token     string
+	ExpiresIn int
+}
+
+type AuthResult struct {
+	TokenPair  *TokenPair
+	Onboarding *OnboardingRequired
+}
+
 type Profile struct {
 	ID            string    `json:"id"`
 	Email         string    `json:"email"`
@@ -633,8 +643,8 @@ func New(deps Deps) *AuthService
 
 Methods, introduced by branch:
 
-- **7** `Register(ctx, email, password, deviceIdentifier, userAgent string) (*TokenPair, error)`
-- **7** `Login(ctx, email, password, deviceIdentifier, userAgent string) (*TokenPair, error)`
+- **7** `Register(ctx, email, password, deviceIdentifier, userAgent string) (*AuthResult, error)`
+- **7** `Login(ctx, email, password, deviceIdentifier, userAgent string) (*AuthResult, error)`
 - **7** `Refresh(ctx, refreshToken string) (*TokenPair, error)`
 - **7** `Logout(ctx, userID, deviceID, refreshToken string) error`
 - **7** `LogoutAll(ctx, userID string) error`
@@ -645,12 +655,12 @@ Methods, introduced by branch:
 - **10** `ResetPassword(ctx, rawToken, newPassword string) error`
 - **11** `Identities(ctx, userID string) ([]authrepo.AuthMethodType, error)`
 - **11** `UnlinkProvider(ctx, userID, provider string) error`
-- **12** `GoogleLogin(ctx, idToken, deviceIdentifier, userAgent string) (*TokenPair, error)`
+- **12** `GoogleLogin(ctx, idToken, deviceIdentifier, userAgent string) (*AuthResult, error)`
 - **12** `LinkGoogle(ctx, userID, idToken string) error`
 
 Shared helpers (branch 7, `service.go` / `sessions.go`):
 
-- `newSession(ctx, user *authrepo.User, deviceIdentifier, userAgent string) (*TokenPair, error)` —
+- `newSession(ctx, user *authrepo.User, deviceIdentifier, userAgent string) (*AuthResult, error)` —
   validates the device identifier, resolves an existing device with
   `Devices.FindDevice` (a lookup miss is surfaced, never filled by creating a
   device), generates the refresh token, inserts the `Session` doc
@@ -769,7 +779,7 @@ googleRequest        { id_token, device_identifier }
 linkGoogleRequest    { id_token }
 ```
 
-Response bodies: `TokenPair` as-is; `Profile` as-is; verify ⇒ `{"status":"verified"}`;
+Response bodies: `TokenPair` as-is; onboarding outcome ⇒ 202 `{"status":"onboarding_required","onboarding_token","expires_in"}`; `Profile` as-is; verify ⇒ `{"status":"verified"}`;
 reset ⇒ `{"status":"password_reset"}`; link ⇒ `{"status":"linked"}`; identities ⇒
 `{"identities":[...]}`; logout/logout-all/unlink ⇒ 204 with no body.
 
@@ -837,7 +847,7 @@ single-use onboarding token the credential flows mint on a device miss).
    and `created_at` are assigned by `Insert` (`prepareAuthMethod`).
 5. `Insert` — `esmongo.ErrConflict` ⇒ `ErrUserExists` (race).
 6. Dispatch the verification email asynchronously (failure never fails registration).
-7. `newSession` ⇒ `*TokenPair`.
+7. `newSession` ⇒ `*AuthResult` (token pair or onboarding outcome).
 
 ### Login (branch 7)
 
@@ -845,7 +855,7 @@ single-use onboarding token the credential flows mint on a device miss).
 2. Not found, no `email` entry, or failed `VerifyPassword` ⇒ dummy `VerifyPassword` call
    (R12) then `ErrInvalidCredentials`.
 3. Email method `Verified != true` ⇒ `ErrEmailNotVerified` (no session issued).
-4. `newSession` ⇒ `*TokenPair`.
+4. `newSession` ⇒ `*AuthResult` (token pair or onboarding outcome).
 
 ### Refresh (branch 7) — exact semantics
 

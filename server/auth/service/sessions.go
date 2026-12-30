@@ -16,13 +16,13 @@ import (
 // newSession resolves the caller's device, stores the refresh-token session,
 // and returns the access/refresh pair. When the credentials are valid but no
 // device exists for the identifier, it mints an onboarding token and returns
-// an *OnboardingRequired instead; completing POST /api/v1/devices then
-// registers the device and issues the pair.
+// an *OnboardingRequired outcome instead; completing POST /api/v1/devices
+// then registers the device and issues the pair.
 func (s *AuthService) newSession(
 	ctx context.Context,
 	user *authrepo.User,
 	deviceIdentifier, userAgent string,
-) (*TokenPair, error) {
+) (*AuthResult, error) {
 	deviceID, err := s.devices.FindDevice(ctx, user.ID(), deviceIdentifier)
 	if err != nil {
 		if errors.Is(err, esmongo.ErrNotFound) {
@@ -30,7 +30,7 @@ func (s *AuthService) newSession(
 			if mintErr != nil {
 				return nil, mintErr
 			}
-			return nil, required
+			return &AuthResult{Onboarding: required}, nil
 		}
 		return nil, err
 	}
@@ -56,7 +56,11 @@ func (s *AuthService) newSession(
 		return nil, err
 	}
 
-	return s.issuePair(user, deviceID.Hex(), raw)
+	pair, err := s.issuePair(user, deviceID.Hex(), raw)
+	if err != nil {
+		return nil, err
+	}
+	return &AuthResult{TokenPair: pair}, nil
 }
 
 // issuePair signs an access token for the user/device and pairs it with the
@@ -87,7 +91,7 @@ func (s *AuthService) issuePair(
 func (s *AuthService) Register(
 	ctx context.Context,
 	email, password, deviceIdentifier, userAgent string,
-) (*TokenPair, error) {
+) (*AuthResult, error) {
 	normalized, err := emailprovider.NormalizeEmail(email)
 	if err != nil {
 		return nil, err
@@ -146,7 +150,7 @@ func (s *AuthService) Register(
 func (s *AuthService) Login(
 	ctx context.Context,
 	email, password, deviceIdentifier, userAgent string,
-) (*TokenPair, error) {
+) (*AuthResult, error) {
 	normalized, err := emailprovider.NormalizeEmail(email)
 	if err != nil {
 		return nil, err

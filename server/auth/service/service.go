@@ -28,6 +28,14 @@ type TokenPair struct {
 	ExpiresIn    int    `json:"expires_in"`
 }
 
+// AuthResult is the successful outcome of a credential flow: either a full
+// session token pair or, when the device is not registered yet, a single-use
+// onboarding token.
+type AuthResult struct {
+	TokenPair  *TokenPair
+	Onboarding *OnboardingRequired
+}
+
 // Profile is the authenticated user's public profile.
 type Profile struct {
 	ID            string    `json:"id"`

@@ -26,9 +26,9 @@ func Login(svc *service.AuthService) http.HandlerFunc {
         if !handler.Decode(w, r, &in) {
             return
         }
-        pair, err := svc.Login(r.Context(), in.Email, in.Password,
+        result, err := svc.Login(r.Context(), in.Email, in.Password,
             in.DeviceIdentifier, handler.UserAgent(r))
-        writeTokenPair(w, http.StatusOK, pair, err)
+        writeAuthResult(w, http.StatusOK, result, err)
     }
 }
 ```

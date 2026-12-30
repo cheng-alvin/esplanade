@@ -15,13 +15,13 @@ func Login(svc *service.AuthService) http.HandlerFunc {
 			return
 		}
 
-		pair, err := svc.Login(
+		result, err := svc.Login(
 			r.Context(),
 			in.Email,
 			in.Password,
 			in.DeviceIdentifier,
 			handler.UserAgent(r),
 		)
-		writeTokenPair(w, http.StatusOK, pair, err)
+		writeAuthResult(w, http.StatusOK, result, err)
 	}
 }

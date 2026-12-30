@@ -17,7 +17,7 @@ import (
 func (s *AuthService) GoogleLogin(
 	ctx context.Context,
 	idToken, deviceIdentifier, userAgent string,
-) (*TokenPair, error) {
+) (*AuthResult, error) {
 	identity, err := s.verifyGoogle(ctx, idToken)
 	if err != nil {
 		return nil, err
