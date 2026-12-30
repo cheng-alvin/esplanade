@@ -15,13 +15,13 @@ func Register(svc *service.AuthService) http.HandlerFunc {
 			return
 		}
 
-		pair, err := svc.Register(
+		result, err := svc.Register(
 			r.Context(),
 			in.Email,
 			in.Password,
 			in.DeviceIdentifier,
 			handler.UserAgent(r),
 		)
-		writeTokenPair(w, http.StatusCreated, pair, err)
+		writeAuthResult(w, http.StatusCreated, result, err)
 	}
 }

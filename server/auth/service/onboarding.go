@@ -12,17 +12,15 @@ import (
 	"github.com/cheng-alvin/esplanade/server/devices"
 )
 
-// OnboardingRequired is returned by the credential flows when the account
-// authenticated successfully but no device exists for the identifier. It
-// carries the single-use token that authorizes POST /api/v1/devices.
+// OnboardingRequired is the successful credential-flow outcome when the
+// account authenticated but no device exists for the identifier. It carries
+// the single-use token that authorizes POST /api/v1/devices.
 type OnboardingRequired struct {
 	// Token is the raw onboarding token, shown to the client once.
 	Token string
 	// ExpiresIn is the token lifetime in seconds.
 	ExpiresIn int
 }
-
-func (e *OnboardingRequired) Error() string { return "service: device onboarding required" }
 
 // mintOnboardingToken issues a single-use token binding the user to the
 // device identifier. Outstanding tokens for the user are invalidated first so

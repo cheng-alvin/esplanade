@@ -16,13 +16,13 @@ func GoogleLogin(svc *service.AuthService) http.HandlerFunc {
 			return
 		}
 
-		pair, err := svc.GoogleLogin(
+		result, err := svc.GoogleLogin(
 			r.Context(),
 			in.IDToken,
 			in.DeviceIdentifier,
 			handler.UserAgent(r),
 		)
-		writeTokenPair(w, http.StatusOK, pair, err)
+		writeAuthResult(w, http.StatusOK, result, err)
 	}
 }
 

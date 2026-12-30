@@ -1,17 +1,55 @@
 package auth
 
 import (
-	"errors"
 	"net/http"
 
 	"github.com/cheng-alvin/esplanade/server/auth/service"
 	"github.com/cheng-alvin/esplanade/server/respond"
 )
 
-// writeTokenPair answers a credential flow: service errors go through
-// writeError, successful pairs are written with the given status. When the
-// credentials are valid but no device exists for the identifier, it writes
-// 409 device_onboarding_required with the token for POST /api/v1/devices.
+// writeAuthResult answers a credential flow. A full session returns the token
+// pair with the flow's success status; an onboarding outcome is a successful
+// 202 with the onboarding token for POST /api/v1/devices instead of a session.
+func writeAuthResult(
+	w http.ResponseWriter,
+	status int,
+	result *service.AuthResult,
+	err error,
+) {
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if result == nil {
+		respond.ErrorCode(
+			w,
+			http.StatusInternalServerError,
+			"internal_error",
+			"internal server error",
+		)
+		return
+	}
+	if result.Onboarding != nil {
+		respond.JSON(w, http.StatusAccepted, map[string]any{
+			"status":           "onboarding_required",
+			"onboarding_token": result.Onboarding.Token,
+			"expires_in":       result.Onboarding.ExpiresIn,
+		})
+		return
+	}
+	if result.TokenPair == nil {
+		respond.ErrorCode(
+			w,
+			http.StatusInternalServerError,
+			"internal_error",
+			"internal server error",
+		)
+		return
+	}
+	respond.JSON(w, status, result.TokenPair)
+}
+
+// writeTokenPair answers a session-returning flow such as refresh.
 func writeTokenPair(
 	w http.ResponseWriter,
 	status int,
@@ -19,16 +57,6 @@ func writeTokenPair(
 	err error,
 ) {
 	if err != nil {
-		var required *service.OnboardingRequired
-		if errors.As(err, &required) {
-			respond.JSON(w, http.StatusConflict, map[string]any{
-				"error":            "device onboarding required",
-				"code":             "device_onboarding_required",
-				"onboarding_token": required.Token,
-				"expires_in":       required.ExpiresIn,
-			})
-			return
-		}
 		writeError(w, err)
 		return
 	}

@@ -57,11 +57,11 @@ All paths are under `/api/v1/auth`. Bodies are JSON.
 
 | Route | Body / query | Success |
 | --- | --- | --- |
-| `POST /register` | `email`, `password`, `device_identifier` | 201 token pair, or 409 `device_onboarding_required` |
-| `POST /login` | `email`, `password`, `device_identifier` | 200 token pair, or 409 `device_onboarding_required` |
+| `POST /register` | `email`, `password`, `device_identifier` | 201 token pair, or 202 `{"status":"onboarding_required","onboarding_token","expires_in"}` |
+| `POST /login` | `email`, `password`, `device_identifier` | 200 token pair, or 202 `{"status":"onboarding_required","onboarding_token","expires_in"}` |
 | `POST /refresh` | `refresh_token` | 200 token pair |
 | `GET /verify-email` | query `token` | 200 `{"status":"verified"}` |
-| `POST /google` | `id_token`, `device_identifier` | 200 token pair, or 409 `device_onboarding_required` |
+| `POST /google` | `id_token`, `device_identifier` | 200 token pair, or 202 `{"status":"onboarding_required","onboarding_token","expires_in"}` |
 | `POST /password/forgot` | `email` | 200 generic message |
 | `POST /password/reset` | `token`, `new_password` | 200 `{"status":"password_reset"}` |
 
@@ -155,7 +155,9 @@ password on an unverified address returns 403 `email_not_verified` and no sessio
 On a hit, store a session (user, device, refresh hash, user agent truncated to 512,
 timestamps) and sign an access token carrying the device ID. On a miss, mint a
 single-use onboarding token bound to `(user_id, device_identifier)` and answer
-`409 device_onboarding_required` instead of a session (see *Device onboarding* below).
+`202 Accepted` with `{"status":"onboarding_required","onboarding_token","expires_in"}`
+instead of a session (see *Device onboarding* below). This is a successful credential
+outcome, distinct from the full session token pair.
 
 **Refresh.** Look up by refresh hash; revoked or expired sessions answer 401; a missing
 user revokes the session with reason `user_inactive`; otherwise rotate (compare-and-set)
@@ -218,7 +220,6 @@ Handlers return `{"error", "code"}`. Mapping lives in `handler/auth/errors.go`:
 | `provider_not_found` | 404 | provider not linked |
 | `user_exists` | 409 | registering an existing email |
 | `link_required` | 409 | Google email matches an existing account |
-| `device_onboarding_required` | 409 | credentials valid but no device bound to the identifier |
 | `google_already_linked` | 409 | Google account already linked |
 | `last_auth_method` | 409 | would remove the only sign-in method |
 | `rate_limited` | 429 | per-IP limit exceeded |
@@ -228,16 +229,18 @@ Handlers return `{"error", "code"}`. Mapping lives in `handler/auth/errors.go`:
 
 Sessions are bound to a device, and the credential flows only *resolve* devices
 (`devices.Store.FindDevice`); they never create them. When credentials are valid
-but no device exists for `device_identifier`, the flow does not 404 — it mints a
-single-use **onboarding token** (256 random bits, SHA-256-hashed at rest, stored in
+but no device exists for `device_identifier`, the flow succeeds with `202 Accepted`
+and `{"status":"onboarding_required","onboarding_token","expires_in"}` (default 10
+minutes, `onboarding_token_ttl`) rather than a session. It mints a single-use
+**onboarding token** (256 random bits, SHA-256-hashed at rest, stored in
 `device_onboarding_tokens` with TTL on `purge_at`) bound to the
-`(user_id, device_identifier)` pair and answers `409 device_onboarding_required`
-with `{"error", "code", "onboarding_token", "expires_in"}` (default 10 minutes,
-`onboarding_token_ttl`). Outstanding tokens for the user are invalidated when a new
-one is minted, so at most one token is redeemable at a time. The token is only minted
-after every credential gate has passed (verified email for password login; token
-verification for Google; nothing extra for registration), so redeeming it does not
-re-check credentials.
+`(user_id, device_identifier)` pair. The response is not an error: it is
+differentiated from a full session by the `202` status and by carrying
+`onboarding_token` instead of `access_token` / `refresh_token`. Outstanding tokens
+for the user are invalidated when a new one is minted, so at most one token is
+redeemable at a time. The token is only minted after every credential gate has
+passed (verified email for password login; token verification for Google; nothing
+extra for registration), so redeeming it does not re-check credentials.
 
 The client completes onboarding with `POST /api/v1/devices` (open but
 rate-limited; not behind `RequireAuth`). The body takes `onboarding_token` plus the
