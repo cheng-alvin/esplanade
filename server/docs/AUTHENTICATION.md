@@ -57,11 +57,11 @@ All paths are under `/api/v1/auth`. Bodies are JSON.
 
 | Route | Body / query | Success |
 | --- | --- | --- |
-| `POST /register` | `email`, `password`, `device_identifier` | 201 token pair, or 202 `{"status":"onboarding_required","onboarding_token","expires_in"}` |
-| `POST /login` | `email`, `password`, `device_identifier` | 200 token pair, or 202 `{"status":"onboarding_required","onboarding_token","expires_in"}` |
+| `POST /register` | `email`, `password`, optional `device_identifier` | 201 token pair, or 202 `{"status":"onboarding_required","onboarding_token","expires_in"}` when `device_identifier` is omitted |
+| `POST /login` | `email`, `password`, optional `device_identifier` | 200 token pair, or 202 `{"status":"onboarding_required","onboarding_token","expires_in"}` when `device_identifier` is omitted |
 | `POST /refresh` | `refresh_token` | 200 token pair |
 | `GET /verify-email` | query `token` | 200 `{"status":"verified"}` |
-| `POST /google` | `id_token`, `device_identifier` | 200 token pair, or 202 `{"status":"onboarding_required","onboarding_token","expires_in"}` |
+| `POST /google` | `id_token`, optional `device_identifier` | 200 token pair, or 202 `{"status":"onboarding_required","onboarding_token","expires_in"}` when `device_identifier` is omitted |
 | `POST /password/forgot` | `email` | 200 generic message |
 | `POST /password/reset` | `token`, `new_password` | 200 `{"status":"password_reset"}` |
 
@@ -97,7 +97,7 @@ on the authenticated user's devices. Bodies are JSON.
 
 | Route | Body / query | Success |
 | --- | --- | --- |
-| `POST /api/v1/devices` | required `onboarding_token`, `name`, `platform`; optional `identifier` (must match the token if supplied), `model`, `os_version`, `app_version`, `capabilities`, `public_key` | 201 token pair |
+| `POST /api/v1/devices` | required `onboarding_token`, `identifier` (must match if the token is identifier-bound), `name`, `platform`; optional `model`, `os_version`, `app_version`, `capabilities`, `public_key` | 201 token pair |
 | `GET /api/v1/devices` | none | 200 `{"items":[...]}` |
 | `GET /api/v1/devices/{id}` | none | 200 device |
 | `PATCH /api/v1/devices/{id}` | any of `name`, `os_version`, `app_version`, `capabilities`, `public_key` | 200 updated device |
@@ -141,23 +141,28 @@ Device handlers return `{"error","code"}`. Mapping lives in
 ## Flows
 
 **Register.** Normalise the email (trim, lowercase, bare address only, max 254), check
-the password (8–128 bytes) and the device identifier (non-empty, max 256), reject an
-existing account with 409 (registration is deliberately not enumeration-safe), hash with
-argon2id, create the user with an unverified email method and a pending verification
-token in one write, send the verification email in the background, then issue a session
-(or the device-onboarding response, see *Device onboarding* below).
+the password (8–128 bytes), and validate the device identifier if supplied (non-empty
+when present, max 256). Reject an existing account with 409 (registration is deliberately
+not enumeration-safe); a supplied device identifier on a new account is rejected as
+invalid credentials because no device can exist yet. Hash with argon2id, create the user
+with an unverified email method and a pending verification token in one write, send the
+verification email in the background, then issue a session (or the device-onboarding
+response when no identifier was supplied, see *Device onboarding* below).
 
 **Login.** Unknown account, no email method, and wrong password all return the same
 `invalid_credentials` (with a dummy hash verification to equalise timing). A correct
-password on an unverified address returns 403 `email_not_verified` and no session.
+password on an unverified address returns 403 `email_not_verified` and no session. If
+`device_identifier` is supplied it must resolve to an existing device; an unknown
+identifier returns 401 `invalid_credentials` rather than minting an onboarding token.
 
-**Session issuance.** Resolve the caller's device with `FindDevice(userID, identifier)`.
-On a hit, store a session (user, device, refresh hash, user agent truncated to 512,
-timestamps) and sign an access token carrying the device ID. On a miss, mint a
-single-use onboarding token bound to `(user_id, device_identifier)` and answer
-`202 Accepted` with `{"status":"onboarding_required","onboarding_token","expires_in"}`
-instead of a session (see *Device onboarding* below). This is a successful credential
-outcome, distinct from the full session token pair.
+**Session issuance.** If `device_identifier` is omitted, skip device lookup entirely and
+mint a single-use onboarding token, answering `202 Accepted` with
+`{"status":"onboarding_required","onboarding_token","expires_in"}` instead of a session
+(see *Device onboarding* below). This is a successful credential outcome, distinct from
+the full session token pair. If an identifier is supplied, resolve the caller's device
+with `FindDevice(userID, identifier)`; on a hit, store a session (user, device, refresh
+hash, user agent truncated to 512, timestamps) and sign an access token carrying the
+device ID, and on a miss return 401 `invalid_credentials`.
 
 **Refresh.** Look up by refresh hash; revoked or expired sessions answer 401; a missing
 user revokes the session with reason `user_inactive`; otherwise rotate (compare-and-set)
@@ -213,7 +218,7 @@ Handlers return `{"error", "code"}`. Mapping lives in `handler/auth/errors.go`:
 | `email_already_verified` | 400 | resend on a verified or Google-linked account |
 | `invalid_token` | 400 | verify-email, password-reset, or onboarding token invalid/expired/reused (or onboarding identifier mismatch) |
 | `invalid_token` | 401 | bad/missing bearer token, or invalid/expired/reused refresh token |
-| `invalid_credentials` | 401 | wrong login credentials |
+| `invalid_credentials` | 401 | wrong login credentials or unknown device identifier |
 | `invalid_google_token` | 401 | Google ID token failed verification |
 | `email_not_verified` | 403 | login or gated route before verification |
 | `not_found` | 404 | unknown user, missing record, malformed ID |
@@ -228,39 +233,47 @@ Handlers return `{"error", "code"}`. Mapping lives in `handler/auth/errors.go`:
 ## Device onboarding
 
 Sessions are bound to a device, and the credential flows only *resolve* devices
-(`devices.Store.FindDevice`); they never create them. When credentials are valid
-but no device exists for `device_identifier`, the flow succeeds with `202 Accepted`
-and `{"status":"onboarding_required","onboarding_token","expires_in"}` (default 10
+(`devices.Store.FindDevice`); they never create them. A caller explicitly requests
+onboarding by omitting `device_identifier` from register, login, or Google sign-in:
+no device lookup is performed, and the flow succeeds with `202 Accepted` and
+`{"status":"onboarding_required","onboarding_token","expires_in"}` (default 10
 minutes, `onboarding_token_ttl`) rather than a session. It mints a single-use
 **onboarding token** (256 random bits, SHA-256-hashed at rest, stored in
-`device_onboarding_tokens` with TTL on `purge_at`) bound to the
-`(user_id, device_identifier)` pair. The response is not an error: it is
-differentiated from a full session by the `202` status and by carrying
-`onboarding_token` instead of `access_token` / `refresh_token`. Outstanding tokens
-for the user are invalidated when a new one is minted, so at most one token is
-redeemable at a time. The token is only minted after every credential gate has
-passed (verified email for password login; token verification for Google; nothing
-extra for registration), so redeeming it does not re-check credentials.
+`device_onboarding_tokens` with TTL on `purge_at`) associated with the user (and
+bound to a device identifier only when one is attached to the token record). The
+response is not an error: it is differentiated from a full session by the `202`
+status and by carrying `onboarding_token` instead of `access_token` /
+`refresh_token`. Outstanding tokens for the user are invalidated when a new one is
+minted, so at most one token is redeemable at a time. The token is only minted after
+every credential gate has passed (verified email for password login; token
+verification for Google; nothing extra for registration), so redeeming it does not
+re-check credentials.
+
+If `device_identifier` is supplied on a credential flow, it must resolve to an
+existing device for the user. A missing device returns 401 `invalid_credentials` —
+an incorrect login, not an onboarding token.
 
 The client completes onboarding with `POST /api/v1/devices` (open but
-rate-limited; not behind `RequireAuth`). The body takes `onboarding_token` plus the
-device metadata (`name` and `platform` required; `model`, `os_version`, `app_version`,
-`capabilities` (`file_transfer` / `clipboard_sync` / `status`), and `public_key`
-optional; an optional `identifier` must match the token's bound identifier or the
-request is rejected). The device identifier comes from the token, not the body, so a
-token cannot onboard an arbitrary device. The handler validates the input, creates
-(or resurrects) the device via the same `devices.Store.Create` the device endpoints
-use, marks the token used with a compare-and-set, and issues the access/refresh pair
-(`201`). Replaying a used token answers 400 `invalid_token`. Completing onboarding is
-what a first-time sign-up and a sign-in from a previously unknown device both do;
-accounts that signed up before onboarding existed recover by logging in and
-completing it.
+rate-limited; not behind `RequireAuth`). The body takes `onboarding_token`, the
+device `identifier`, and device metadata (`name` and `platform` required; `model`,
+`os_version`, `app_version`, `capabilities` (`file_transfer` / `clipboard_sync` /
+`status`), and `public_key` optional). An unbound token takes the identifier from the
+request; an identifier-bound token requires the supplied identifier to match or the
+request is rejected with 400 `invalid_token`. The handler validates the input,
+creates (or resurrects) the device via the same `devices.Store.Create` the device
+endpoints use, marks the token used with a compare-and-set, and issues the
+access/refresh pair (`201`). Replaying a used token answers 400 `invalid_token`.
+Completing onboarding is what a first-time sign-up and a sign-in from a new device
+both do by omitting `device_identifier` at the credential endpoint and then calling
+`POST /api/v1/devices`; accounts that signed up before onboarding existed recover by
+signing in without an identifier and completing it.
 
 `POST /api/v1/devices` is the only device-creation endpoint and never accepts a bearer
 access token as authorization. An already-authenticated device cannot create another
-device with its session; a user adding a new device signs in on that device first
-(obtaining a fresh onboarding token) and then calls `POST /api/v1/devices`. Existing
-devices are listed, updated, and deleted through the authenticated device routes.
+device with its session; a user adding a new device omits `device_identifier` at a
+credential endpoint first (obtaining a fresh onboarding token) and then calls
+`POST /api/v1/devices`. Existing devices are listed, updated, and deleted through the
+authenticated device routes.
 
 ## Security properties
 
