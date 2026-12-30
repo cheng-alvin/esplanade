@@ -9,11 +9,15 @@ import (
 	authmw "github.com/cheng-alvin/esplanade/server/auth/middleware"
 	"github.com/cheng-alvin/esplanade/server/auth/service"
 	esmongo "github.com/cheng-alvin/esplanade/server/db/mongo"
+	"github.com/cheng-alvin/esplanade/server/battery"
+	"github.com/cheng-alvin/esplanade/server/config"
 	"github.com/cheng-alvin/esplanade/server/devices"
 	authh "github.com/cheng-alvin/esplanade/server/handler/auth"
 	devicesh "github.com/cheng-alvin/esplanade/server/handler/devices"
+	batteryh "github.com/cheng-alvin/esplanade/server/handler/battery"
 	"github.com/cheng-alvin/esplanade/server/respond"
 	"go.mongodb.org/mongo-driver/v2/mongo"
+	"go.uber.org/zap"
 )
 
 const (
@@ -46,6 +50,17 @@ type DevicesDeps struct {
 	Verifier *jwt.Verifier
 }
 
+// BatteryDeps are the battery collaborators the router wires into routes.
+// A zero value (nil Store) skips battery route registration.
+type BatteryDeps struct {
+	Store     battery.Store
+	Directory batteryh.DeviceDirectory
+	Limiter   *batteryh.DeviceLimiter
+	Config    config.BatteryConfig
+	Clock     func() time.Time
+	Logger    *zap.Logger
+}
+
 // New returns a fully configured *http.ServeMux with all application
 // routes registered. mongoClient backs the /readyz endpoint's database
 // check; pass nil to omit that check.
@@ -53,6 +68,7 @@ func New(
 	mongoClient *mongo.Client,
 	auth AuthDeps,
 	deviceDeps DevicesDeps,
+	batteryDeps BatteryDeps,
 ) *http.ServeMux {
 	mux := http.NewServeMux()
 
@@ -64,6 +80,9 @@ func New(
 	}
 	if deviceDeps.Store != nil {
 		registerDevicesRoutes(mux, deviceDeps)
+	}
+	if batteryDeps.Store != nil {
+		registerBatteryRoutes(mux, batteryDeps)
 	}
 
 	return mux
@@ -143,6 +162,14 @@ func registerDevicesRoutes(mux *http.ServeMux, deps DevicesDeps) {
 		route{"GET " + devicesBase + "/{id}", devicesh.Get(store)},
 		route{"PATCH " + devicesBase + "/{id}", devicesh.Update(store)},
 		route{"DELETE " + devicesBase + "/{id}", devicesh.Delete(store)},
+	)
+}
+
+func registerBatteryRoutes(mux *http.ServeMux, deps BatteryDeps) {
+	handleAll(mux, authmw.RequireAuth(deps.Verifier),
+		route{"PUT " + devicesBase + "/{id}/battery", batteryh.Put(deps)},
+		route{"GET " + devicesBase + "/{id}/battery", batteryh.Get(deps)},
+		route{"GET " + devicesBase + "/battery", batteryh.List(deps)},
 	)
 }
 

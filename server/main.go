@@ -13,10 +13,12 @@ import (
 	"github.com/cheng-alvin/esplanade/server/auth/providers/google"
 	authrepo "github.com/cheng-alvin/esplanade/server/auth/repository"
 	"github.com/cheng-alvin/esplanade/server/auth/service"
+	batteries "github.com/cheng-alvin/esplanade/server/battery"
 	"github.com/cheng-alvin/esplanade/server/config"
 	esmongo "github.com/cheng-alvin/esplanade/server/db/mongo"
 	"github.com/cheng-alvin/esplanade/server/devices"
 	"github.com/cheng-alvin/esplanade/server/email"
+	"github.com/cheng-alvin/esplanade/server/handler/battery"
 	"github.com/cheng-alvin/esplanade/server/logging"
 	"github.com/cheng-alvin/esplanade/server/middleware"
 	"github.com/cheng-alvin/esplanade/server/router"
@@ -88,12 +90,37 @@ func main() {
 	})
 
 	verifier := jwt.NewVerifier(cfg.JWTSecret)
+
+	// Battery state: in-memory store and sweeper.
+	batteryStore := batteries.NewMemoryStore(nil)
+	directory := batteries.NewCachedDirectory(
+		&batteries.DirectDirectory{Store: repos.devices},
+		cfg.Battery.OwnershipCacheTTL,
+	)
+	limiter := batteries.NewDeviceLimiter(cfg.Battery.RateLimitPerSec, cfg.Battery.RateLimitBurst)
+	sweeperCtx, sweeperCancel := context.WithCancel(context.Background())
+	sweeper := batteries.NewSweeper(
+		batteryStore, cfg.Battery.SweepInterval, cfg.Battery.RecordTTL, logger,
+		func(now time.Time) {
+			limiter.PruneStale(now.Add(-24 * time.Hour))
+			directory.PruneStale(now)
+		},
+	)
+	go sweeper.Run(sweeperCtx)
+
 	mux := router.New(mongoClient, router.AuthDeps{
 		Service:  authService,
 		Verifier: verifier,
 	}, router.DevicesDeps{
 		Store:    repos.devices,
 		Verifier: verifier,
+	}, router.BatteryDeps{
+		Store:     batteryStore,
+		Directory: directory,
+		Limiter:   limiter,
+		Config:    cfg.Battery,
+		Clock:     time.Now,
+		Logger:    logger,
 	})
 
 	srv := newHTTPServer(cfg, newHandler(cfg, logger, mux))
@@ -134,6 +161,9 @@ func main() {
 	if err := srv.Shutdown(ctx); err != nil {
 		logger.Fatal("server forced to shutdown", zap.Error(err))
 	}
+
+	// Stop the sweeper.
+	sweeperCancel()
 
 	if err := esmongo.Disconnect(ctx, mongoClient); err != nil {
 		logger.Error("disconnecting mongo client", zap.Error(err))
