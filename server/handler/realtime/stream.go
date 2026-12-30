@@ -64,9 +64,9 @@ func Stream(subscriber Subscriber, heartbeatInterval time.Duration) http.Handler
 		for {
 			select {
 			case <-r.Context().Done():
-				return
 			case <-subscription.Done:
 				return
+
 			case <-heartbeat.C:
 				if err := writeAndFlush(
 					w,
