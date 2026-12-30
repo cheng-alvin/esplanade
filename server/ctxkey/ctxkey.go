@@ -13,4 +13,7 @@ const (
 
 	// DeviceID is the context key for the authenticated device's ID.
 	DeviceID
+
+	// Bootstrap is the context key for short-lived pairing sessions (future).
+	Bootstrap
 )
