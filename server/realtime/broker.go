@@ -25,15 +25,23 @@ type Config struct {
 	MaxSubscribersPerUser int
 }
 
-// Broker fans events out to per-user subscribers and is safe for concurrent use.
+// Broker is the central in-memory hub that routes events from publishers to
+// per-user subscribers. It owns all runtime state: the registry of active
+// subscriptions (users -> devices) and each subscriber's buffered channel.
+//
+// IMPORTANT: All state lives only in process memory. Nothing is persisted,
+// replayed, or recovered across restarts!!!
+//
 type Broker struct {
 	maxPayloadBytes       int
 	maxSubscribersPerUser int
 
-	mu     sync.Mutex
-	users  map[string]map[*subscriber]struct{}
+	mu sync.Mutex
+	users map[string]map[*subscriber]struct{}
 	closed bool
 }
+
+// ----
 
 type subscriber struct {
 	deviceID string
