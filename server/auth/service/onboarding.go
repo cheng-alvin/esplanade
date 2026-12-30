@@ -14,7 +14,7 @@ import (
 
 // OnboardingRequired is returned by the credential flows when the account
 // authenticated successfully but no device exists for the identifier. It
-// carries the single-use token that authorizes POST /api/v1/auth/onboard.
+// carries the single-use token that authorizes POST /api/v1/devices.
 type OnboardingRequired struct {
 	// Token is the raw onboarding token, shown to the client once.
 	Token string
@@ -63,9 +63,10 @@ func (s *AuthService) mintOnboardingToken(
 }
 
 // OnboardDevice validates the onboarding token minted by a credential flow,
-// creates the device it was bound to, and issues the session pair. The
-// device identifier comes from the token, not the client, so a redeemed
-// token cannot onboard an arbitrary device.
+// creates the device it was bound to, and issues the session pair. The device
+// identifier comes from the token, not the client, so a redeemed token cannot
+// onboard an arbitrary device; an optional client-supplied identifier must
+// match the token's identifier.
 func (s *AuthService) OnboardDevice(
 	ctx context.Context,
 	rawToken string,
@@ -81,6 +82,9 @@ func (s *AuthService) OnboardDevice(
 	}
 	now := time.Now().UTC()
 	if record.UsedAt != nil || !record.ExpiresAt.After(now) {
+		return nil, ErrTokenInvalid
+	}
+	if input.Identifier != "" && input.Identifier != record.DeviceIdentifier {
 		return nil, ErrTokenInvalid
 	}
 

@@ -1,5 +1,5 @@
-// Package devices implements the authenticated device-management HTTP
-// endpoints. All responses use explicit DTOs and the respond package.
+// Package devices implements the device-management HTTP endpoints. All
+// responses use explicit DTOs and the respond package.
 package devices
 
 import (
@@ -7,14 +7,15 @@ import (
 )
 
 type createRequest struct {
-	Identifier   string                    `json:"identifier"`
-	Name         string                    `json:"name"`
-	Platform     devicedomain.Platform     `json:"platform"`
-	Model        string                    `json:"model"`
-	OSVersion    string                    `json:"os_version"`
-	AppVersion   string                    `json:"app_version"`
-	Capabilities []devicedomain.Capability `json:"capabilities"`
-	PublicKey    string                    `json:"public_key"`
+	OnboardingToken string                    `json:"onboarding_token"`
+	Identifier      string                    `json:"identifier"`
+	Name            string                    `json:"name"`
+	Platform        devicedomain.Platform     `json:"platform"`
+	Model           string                    `json:"model"`
+	OSVersion       string                    `json:"os_version"`
+	AppVersion      string                    `json:"app_version"`
+	Capabilities    []devicedomain.Capability `json:"capabilities"`
+	PublicKey       string                    `json:"public_key"`
 }
 
 type updateRequest struct {

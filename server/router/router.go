@@ -63,7 +63,7 @@ func New(
 		registerAuthRoutes(mux, auth)
 	}
 	if deviceDeps.Store != nil {
-		registerDevicesRoutes(mux, deviceDeps)
+		registerDevicesRoutes(mux, auth.Service, deviceDeps)
 	}
 
 	return mux
@@ -102,7 +102,6 @@ func registerAuthRoutes(mux *http.ServeMux, auth AuthDeps) {
 		route{"POST " + authBase + "/refresh", authh.Refresh(svc)},
 		route{"GET " + authBase + "/verify-email", authh.VerifyEmail(svc)},
 		route{"POST " + authBase + "/google", authh.GoogleLogin(svc)},
-		route{"POST " + authBase + "/onboard", authh.Onboard(svc)},
 		route{
 			"POST " + authPasswordBase + "/forgot",
 			authh.ForgotPassword(svc),
@@ -136,10 +135,16 @@ func registerAuthRoutes(mux *http.ServeMux, auth AuthDeps) {
 	)
 }
 
-func registerDevicesRoutes(mux *http.ServeMux, deps DevicesDeps) {
+func registerDevicesRoutes(
+	mux *http.ServeMux,
+	authSvc *service.AuthService,
+	deps DevicesDeps,
+) {
 	store := deps.Store
+	if authSvc != nil {
+		mux.HandleFunc("POST "+devicesBase, devicesh.Create(authSvc))
+	}
 	handleAll(mux, authmw.RequireAuth(deps.Verifier),
-		route{"POST " + devicesBase, devicesh.Create(store)},
 		route{"GET " + devicesBase, devicesh.List(store)},
 		route{"GET " + devicesBase + "/{id}", devicesh.Get(store)},
 		route{"PATCH " + devicesBase + "/{id}", devicesh.Update(store)},
