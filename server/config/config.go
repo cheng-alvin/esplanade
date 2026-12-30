@@ -49,10 +49,23 @@ type Config struct {
 
 	RateLimitRequests int           `yaml:"rate_limit_requests" env:"RATE_LIMIT_REQUESTS"`
 	RateLimitWindow   time.Duration `yaml:"rate_limit_window" env:"RATE_LIMIT_WINDOW"`
+
+	Battery BatteryConfig `yaml:"battery" envPrefix:"BATTERY_"`
 }
 
 func (c *Config) Addr() string {
 	return fmt.Sprintf("%s:%d", c.Host, c.Port)
+}
+
+type BatteryConfig struct {
+	MaxPayloadBytes   int           `yaml:"max_payload_bytes" env:"MAX_PAYLOAD_BYTES"`
+	MaxFutureSkew     time.Duration `yaml:"max_future_skew" env:"MAX_FUTURE_SKEW"`
+	StaleAfter        time.Duration `yaml:"stale_after" env:"STALE_AFTER"`
+	RecordTTL         time.Duration `yaml:"record_ttl" env:"RECORD_TTL"`
+	SweepInterval     time.Duration `yaml:"sweep_interval" env:"SWEEP_INTERVAL"`
+	OwnershipCacheTTL time.Duration `yaml:"ownership_cache_ttl" env:"OWNERSHIP_CACHE_TTL"`
+	RateLimitPerSec   float64       `yaml:"rate_limit_per_sec" env:"RATE_LIMIT_PER_SEC"`
+	RateLimitBurst    int           `yaml:"rate_limit_burst" env:"RATE_LIMIT_BURST"`
 }
 
 func defaults() *Config {
@@ -80,5 +93,16 @@ func defaults() *Config {
 
 		RateLimitRequests: 100,
 		RateLimitWindow:   time.Minute,
+
+		Battery: BatteryConfig{
+			MaxPayloadBytes:   1024,
+			MaxFutureSkew:     5 * time.Minute,
+			StaleAfter:        10 * time.Minute,
+			RecordTTL:         24 * time.Hour,
+			SweepInterval:     time.Minute,
+			OwnershipCacheTTL: 30 * time.Second,
+			RateLimitPerSec:   1,
+			RateLimitBurst:    5,
+		},
 	}
 }
