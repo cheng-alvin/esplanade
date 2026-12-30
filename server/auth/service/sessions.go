@@ -14,23 +14,27 @@ import (
 )
 
 // newSession resolves the caller's device, stores the refresh-token session,
-// and returns the access/refresh pair. When the credentials are valid but no
-// device exists for the identifier, it mints an onboarding token and returns
-// an *OnboardingRequired outcome instead; completing POST /api/v1/devices
-// then registers the device and issues the pair.
+// and returns the access/refresh pair. Omitting deviceIdentifier explicitly
+// requests onboarding: no lookup is performed and an onboarding token is
+// returned instead. A supplied identifier must resolve to an existing device;
+// an unknown identifier is rejected as invalid credentials.
 func (s *AuthService) newSession(
 	ctx context.Context,
 	user *authrepo.User,
 	deviceIdentifier, userAgent string,
 ) (*AuthResult, error) {
+	if deviceIdentifier == "" {
+		required, mintErr := s.mintOnboardingToken(ctx, user, "")
+		if mintErr != nil {
+			return nil, mintErr
+		}
+		return &AuthResult{Onboarding: required}, nil
+	}
+
 	deviceID, err := s.devices.FindDevice(ctx, user.ID(), deviceIdentifier)
 	if err != nil {
 		if errors.Is(err, esmongo.ErrNotFound) {
-			required, mintErr := s.mintOnboardingToken(ctx, user, deviceIdentifier)
-			if mintErr != nil {
-				return nil, mintErr
-			}
-			return &AuthResult{Onboarding: required}, nil
+			return nil, auth.ErrInvalidCredentials
 		}
 		return nil, err
 	}
@@ -99,14 +103,19 @@ func (s *AuthService) Register(
 	if err := emailprovider.ValidatePassword(password); err != nil {
 		return nil, err
 	}
-	if _, err := devices.ValidateIdentifier(deviceIdentifier); err != nil {
-		return nil, err
+	if deviceIdentifier != "" {
+		if _, err := devices.ValidateIdentifier(deviceIdentifier); err != nil {
+			return nil, err
+		}
 	}
 
 	if _, err := s.users.FindByEmail(ctx, normalized); err == nil {
 		return nil, ErrUserExists
 	} else if !errors.Is(err, esmongo.ErrNotFound) {
 		return nil, err
+	}
+	if deviceIdentifier != "" {
+		return nil, auth.ErrInvalidCredentials
 	}
 
 	passwordHash, err := emailprovider.HashPassword(password)
