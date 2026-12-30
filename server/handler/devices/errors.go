@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 
+	authservice "github.com/cheng-alvin/esplanade/server/auth/service"
 	esmongo "github.com/cheng-alvin/esplanade/server/db/mongo"
 	devicedomain "github.com/cheng-alvin/esplanade/server/devices"
 	"github.com/cheng-alvin/esplanade/server/respond"
@@ -19,6 +20,12 @@ type errorMapping struct {
 // errorMappings maps store sentinels in order; anything absent falls through
 // to a generic 500 without internal error text.
 var errorMappings = []errorMapping{
+	{
+		err:     authservice.ErrTokenInvalid,
+		status:  http.StatusBadRequest,
+		code:    "invalid_token",
+		message: "invalid or expired onboarding token",
+	},
 	{
 		err:     devicedomain.ErrInvalidDeviceIdentifier,
 		status:  http.StatusBadRequest,

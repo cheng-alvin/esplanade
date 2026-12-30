@@ -20,7 +20,7 @@ func Register(svc *service.AuthService) http.HandlerFunc {
 			in.Email,
 			in.Password,
 			in.DeviceIdentifier,
-			userAgent(r),
+			handler.UserAgent(r),
 		)
 		writeTokenPair(w, http.StatusCreated, pair, err)
 	}

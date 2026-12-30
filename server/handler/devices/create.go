@@ -3,37 +3,41 @@ package devices
 import (
 	"net/http"
 
+	authservice "github.com/cheng-alvin/esplanade/server/auth/service"
 	devicedomain "github.com/cheng-alvin/esplanade/server/devices"
 	"github.com/cheng-alvin/esplanade/server/handler"
 	"github.com/cheng-alvin/esplanade/server/respond"
 )
 
-// Create handles POST /api/v1/devices.
-func Create(store *devicedomain.Store) http.HandlerFunc {
+// Create handles POST /api/v1/devices. It redeems the onboarding token minted
+// by a credential flow, registers the device it was bound to, and issues the
+// session pair.
+func Create(svc *authservice.AuthService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		userID, ok := requireUserObjectID(w, r)
-		if !ok {
-			return
-		}
 		var in createRequest
 		if !handler.Decode(w, r, &in) {
 			return
 		}
 
-		device, err := store.Create(r.Context(), userID, devicedomain.CreateInput{
-			Identifier:   in.Identifier,
-			Name:         in.Name,
-			Platform:     in.Platform,
-			Model:        in.Model,
-			OSVersion:    in.OSVersion,
-			AppVersion:   in.AppVersion,
-			Capabilities: in.Capabilities,
-			PublicKey:    in.PublicKey,
-		})
+		pair, err := svc.OnboardDevice(
+			r.Context(),
+			in.OnboardingToken,
+			devicedomain.CreateInput{
+				Identifier:   in.Identifier,
+				Name:         in.Name,
+				Platform:     in.Platform,
+				Model:        in.Model,
+				OSVersion:    in.OSVersion,
+				AppVersion:   in.AppVersion,
+				Capabilities: in.Capabilities,
+				PublicKey:    in.PublicKey,
+			},
+			handler.UserAgent(r),
+		)
 		if err != nil {
 			writeError(w, err)
 			return
 		}
-		respond.JSON(w, http.StatusCreated, newDeviceResponse(device))
+		respond.JSON(w, http.StatusCreated, pair)
 	}
 }

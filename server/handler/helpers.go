@@ -10,6 +10,19 @@ import (
 	"github.com/cheng-alvin/esplanade/server/respond"
 )
 
+// maxUserAgentLength bounds the user agent stored on a session.
+const maxUserAgentLength = 512
+
+// UserAgent returns the request's user agent, truncated to the length
+// stored on a session.
+func UserAgent(r *http.Request) string {
+	agent := r.UserAgent()
+	if len(agent) > maxUserAgentLength {
+		return agent[:maxUserAgentLength]
+	}
+	return agent
+}
+
 // Decode parses a JSON request body into v, writing a 400 on failure.
 // It reports whether decoding succeeded so handlers can return early.
 func Decode(w http.ResponseWriter, r *http.Request, v any) bool {

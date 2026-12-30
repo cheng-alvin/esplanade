@@ -16,7 +16,7 @@ import (
 // newSession resolves the caller's device, stores the refresh-token session,
 // and returns the access/refresh pair. When the credentials are valid but no
 // device exists for the identifier, it mints an onboarding token and returns
-// an *OnboardingRequired instead; completing POST /api/v1/auth/onboard then
+// an *OnboardingRequired instead; completing POST /api/v1/devices then
 // registers the device and issues the pair.
 func (s *AuthService) newSession(
 	ctx context.Context,

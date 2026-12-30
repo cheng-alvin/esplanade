@@ -64,7 +64,6 @@ All paths are under `/api/v1/auth`. Bodies are JSON.
 | `POST /google` | `id_token`, `device_identifier` | 200 token pair, or 409 `device_onboarding_required` |
 | `POST /password/forgot` | `email` | 200 generic message |
 | `POST /password/reset` | `token`, `new_password` | 200 `{"status":"password_reset"}` |
-| `POST /onboard` | `onboarding_token`, `name`, `platform`, optional `model`, `os_version`, `app_version`, `capabilities`, `public_key` | 201 token pair |
 
 **Bearer token required** (`RequireAuth`):
 
@@ -88,12 +87,17 @@ Health probes (`/healthz`, `/readyz`) are unauthenticated and outside this prefi
 
 ## Device management
 
-All device paths are under `/api/v1/devices`, require a bearer access token through
-`RequireAuth`, and only operate on the authenticated user's devices. Bodies are JSON.
+Device paths are under `/api/v1/devices`. `POST /api/v1/devices` is the
+initial-onboarding endpoint: it is open (no bearer token) and requires a single-use
+onboarding token in the body, which it redeems to create/resurrect the device and issue
+the session pair. A valid access token cannot create a device; a device is only created
+when a user registers or signs in from a device that has no registered device yet. All
+other device paths require a bearer access token through `RequireAuth` and only operate
+on the authenticated user's devices. Bodies are JSON.
 
 | Route | Body / query | Success |
 | --- | --- | --- |
-| `POST /api/v1/devices` | required `identifier`, `name`, `platform`; optional `model`, `os_version`, `app_version`, `capabilities`, `public_key` | 201 device |
+| `POST /api/v1/devices` | required `onboarding_token`, `name`, `platform`; optional `identifier` (must match the token if supplied), `model`, `os_version`, `app_version`, `capabilities`, `public_key` | 201 token pair |
 | `GET /api/v1/devices` | none | 200 `{"items":[...]}` |
 | `GET /api/v1/devices/{id}` | none | 200 device |
 | `PATCH /api/v1/devices/{id}` | any of `name`, `os_version`, `app_version`, `capabilities`, `public_key` | 200 updated device |
@@ -104,10 +108,11 @@ A device response contains `id`, `user_id`, `identifier`, `name`, `platform`, op
 `updated_at`. IDs are hex ObjectID strings and timestamps are RFC3339. Optional fields
 are omitted when empty.
 
-Registration validates all metadata and resurrects a soft-deleted device with the same
+Device creation validates all metadata and resurrects a soft-deleted device with the same
 `(user_id, identifier)` instead of inserting a duplicate, preserving its stable ID. An
-active duplicate returns `device_conflict`. `identifier`, `user_id`, `platform`, and
-`model` are fixed at registration.
+active duplicate returns `device_conflict` (the onboarding path treats a racing
+onboarding conflict as success and issues the session). `identifier`, `user_id`,
+`platform`, and `model` are fixed at registration.
 Public keys are standard base64 encodings of exactly 32 bytes and are set-once; an
 attempt to replace one returns `public_key_set`.
 
@@ -125,6 +130,7 @@ Device handlers return `{"error","code"}`. Mapping lives in
 | `invalid_request` | 400 | malformed JSON body |
 | `invalid_identifier` | 400 | device identifier failed validation |
 | `invalid_device` | 400 | name, platform, metadata, capabilities, or public key failed validation |
+| `invalid_token` | 400 | onboarding token invalid, expired, reused, or supplied identifier mismatch |
 | `invalid_token` | 401 | bearer token missing, invalid, or has an invalid user ID |
 | `device_not_found` | 404 | missing, deleted, malformed, or another user's device ID |
 | `device_conflict` | 409 | an active device already uses the identifier |
@@ -203,7 +209,7 @@ Handlers return `{"error", "code"}`. Mapping lives in `handler/auth/errors.go`:
 | `invalid_device_identifier` | 400 | empty or over 256 characters |
 | `unsupported_provider` | 400 | provider name not `email` / `google` |
 | `email_already_verified` | 400 | resend on a verified or Google-linked account |
-| `invalid_token` | 400 | verify-email or password-reset token invalid or expired |
+| `invalid_token` | 400 | verify-email, password-reset, or onboarding token invalid/expired/reused (or onboarding identifier mismatch) |
 | `invalid_token` | 401 | bad/missing bearer token, or invalid/expired/reused refresh token |
 | `invalid_credentials` | 401 | wrong login credentials |
 | `invalid_google_token` | 401 | Google ID token failed verification |
@@ -233,19 +239,25 @@ after every credential gate has passed (verified email for password login; token
 verification for Google; nothing extra for registration), so redeeming it does not
 re-check credentials.
 
-The client completes onboarding with `POST /api/v1/auth/onboard` (open but
-rate-limited). The body takes `onboarding_token` plus the device metadata
-(`name` and `platform` required; `model`, `os_version`, `app_version`,
+The client completes onboarding with `POST /api/v1/devices` (open but
+rate-limited; not behind `RequireAuth`). The body takes `onboarding_token` plus the
+device metadata (`name` and `platform` required; `model`, `os_version`, `app_version`,
 `capabilities` (`file_transfer` / `clipboard_sync` / `status`), and `public_key`
-optional). The device identifier comes from the token, not the body, so a token
-cannot onboard an arbitrary device. The handler validates the input, creates (or
-resurrects) the device via the same `devices.Store.Create` the device endpoints use,
-marks the token used with a compare-and-set, and issues the access/refresh pair
+optional; an optional `identifier` must match the token's bound identifier or the
+request is rejected). The device identifier comes from the token, not the body, so a
+token cannot onboard an arbitrary device. The handler validates the input, creates
+(or resurrects) the device via the same `devices.Store.Create` the device endpoints
+use, marks the token used with a compare-and-set, and issues the access/refresh pair
 (`201`). Replaying a used token answers 400 `invalid_token`. Completing onboarding is
 what a first-time sign-up and a sign-in from a previously unknown device both do;
 accounts that signed up before onboarding existed recover by logging in and
-completing it. Registering additional devices afterwards goes through the
-authenticated `POST /api/v1/devices` as before.
+completing it.
+
+`POST /api/v1/devices` is the only device-creation endpoint and never accepts a bearer
+access token as authorization. An already-authenticated device cannot create another
+device with its session; a user adding a new device signs in on that device first
+(obtaining a fresh onboarding token) and then calls `POST /api/v1/devices`. Existing
+devices are listed, updated, and deleted through the authenticated device routes.
 
 ## Security properties
 

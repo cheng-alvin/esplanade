@@ -823,7 +823,7 @@ set; branches 9–12 append theirs):
 
 Account authentication never creates a device. The `device_identifier` in auth
 requests resolves an existing device (`FindDevice`); device registration is an
-explicit onboarding step (`POST /api/v1/auth/onboard`, redeemable only with the
+explicit onboarding step (`POST /api/v1/devices`, redeemable only with the
 single-use onboarding token the credential flows mint on a device miss).
 
 ### Register (branch 7)
@@ -1008,7 +1008,7 @@ consulted for validity.
 - `users.device_ids` / `users.device_count` are not maintained yet (future
   device-management).
 - Device onboarding is implemented: credential flows mint a single-use onboarding
-  token when no device exists for the identifier; `POST /api/v1/auth/onboard` redeems
+  token when no device exists for the identifier; `POST /api/v1/devices` redeems
   it, creates the device (`devices.Store.Create`), and issues the session pair.
   See AUTHENTICATION.md (Device onboarding).
 - Password-change notification email and `sessions.ip` were flagged and deliberately

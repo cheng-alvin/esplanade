@@ -36,7 +36,7 @@ server/
 
 ```
 handler/auth     →  auth/service  →  auth/repository, devices  →  db/mongo (Manager[T])  →  driver
-handler/devices  →  devices       →  db/mongo (Manager[T])      →  driver
+handler/devices  →  auth/service (onboarding create), devices (owner-scoped CRUD)  →  db/mongo (Manager[T])  →  driver
 ```
 
 - **Handlers** decode JSON, call the auth service or device store, and write the result.

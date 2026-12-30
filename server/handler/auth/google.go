@@ -20,7 +20,7 @@ func GoogleLogin(svc *service.AuthService) http.HandlerFunc {
 			r.Context(),
 			in.IDToken,
 			in.DeviceIdentifier,
-			userAgent(r),
+			handler.UserAgent(r),
 		)
 		writeTokenPair(w, http.StatusOK, pair, err)
 	}
