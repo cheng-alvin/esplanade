@@ -72,7 +72,7 @@ and the unmaintained `device_ids` / `device_count`. `sessions` carries `user_id`
 `last_refreshed_at`, `expires_at`, `revoked_at`, `revoked_reason` (`reuse_detected`,
 `logout_all`, `password_reset`, `user_inactive`). `password_reset_tokens` carries
 `user_id`, `token_hash`, `expires_at`, `used_at`. `devices` carries the immutable
-`user_id` and client-generated `identifier`, plus `name`, `platform`, optional `model`,
+`user_id` and server-generated `identifier`, plus `name`, `platform`, optional `model`,
 `os_version`, `app_version`, `capabilities`, and a set-once `public_key`.
 
 ## Resource conventions
@@ -115,12 +115,9 @@ present, is standard base64 encoding of exactly 32 bytes (an Ed25519 public key)
 only be set while the stored value is absent or empty. Devices do not currently carry
 server-side presence timestamps.
 
-`Store.Create` validates the complete device and first attempts an atomic resurrection
-of a soft-deleted `(user_id, identifier)` document. Resurrection clears `deleted_at`,
-refreshes metadata and `updated_at`, and preserves `created_at` and the device ID so
-sessions and tokens keep their existing device linkage. If no deleted document matches,
-it inserts; a duplicate-key race triggers one resurrection retry before surfacing
-`esmongo.ErrConflict`. The set-once public-key guard also applies during resurrection.
+`Store.Create` validates the complete device, assigns a server-generated UUID
+`identifier`, and inserts it. The unique compound index guards against collisions and
+surfaces `esmongo.ErrConflict`.
 
 `ListByUser` returns every active device for the user in ascending `_id` order through
 the raw collection. `GetByID`, `Update`, and `SoftDelete` scope every operation by both owner and

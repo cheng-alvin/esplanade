@@ -1,4 +1,4 @@
-// Package devices resolves client-generated device identifiers to stable
+// Package devices resolves server-generated device identifiers to stable
 // device document IDs for session linkage and manages user-owned devices.
 //
 // TODO: Track presence with last_seen_at and a heartbeat endpoint.
@@ -68,16 +68,15 @@ type Device struct {
 	UserID       bson.ObjectID `bson:"user_id"`
 	Identifier   string        `bson:"identifier"`
 	Name         string        `bson:"name"`
-	Platform     Platform     `bson:"platform"`
+	Platform     Platform      `bson:"platform"`
 	Model        string        `bson:"model,omitempty"`
 	OSVersion    string        `bson:"os_version,omitempty"`
 	AppVersion   string        `bson:"app_version,omitempty"`
-	Capabilities []Capability `bson:"capabilities,omitempty"`
+	Capabilities []Capability  `bson:"capabilities,omitempty"`
 	PublicKey    string        `bson:"public_key,omitempty"`
 }
 
 type CreateInput struct {
-	Identifier   string
 	Name         string
 	Platform     Platform
 	Model        string
@@ -106,7 +105,7 @@ func (Device) Indexes() []mongo.IndexModel {
 	}}
 }
 
-// ValidateIdentifier trims and validates a client-generated device identifier.
+// ValidateIdentifier trims and validates a device identifier.
 func ValidateIdentifier(raw string) (string, error) {
 	identifier := strings.TrimSpace(raw)
 	if identifier == "" || len(identifier) > maxIdentifierLength {
@@ -119,19 +118,6 @@ func ValidateIdentifier(raw string) (string, error) {
 // callers can normalize a whole input without per-field error checks.
 type normalizer struct {
 	err error
-}
-
-// identifier trims and validates a device identifier.
-func (n *normalizer) identifier(raw string) string {
-	if n.err != nil {
-		return ""
-	}
-	identifier, err := ValidateIdentifier(raw)
-	if err != nil {
-		n.err = err
-		return ""
-	}
-	return identifier
 }
 
 // required trims raw and requires a non-empty value of at most maxLength runes.
@@ -229,7 +215,6 @@ func validCapability(capability Capability) bool {
 
 func normalizeCreateInput(input CreateInput) (CreateInput, error) {
 	n := &normalizer{}
-	input.Identifier = n.identifier(input.Identifier)
 	input.Name = n.required(input.Name, maxNameLength)
 	input.Platform = n.platform(input.Platform)
 	input.Model = n.optional(input.Model, maxModelLength)

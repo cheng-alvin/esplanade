@@ -14,17 +14,16 @@ import (
 // device onboarding tokens.
 const DeviceOnboardingCollection = "device_onboarding_tokens"
 
-// DeviceOnboardingToken is a single-use token binding a user and device
-// identifier between a credential flow that authenticated the user and the
-// onboarding request that registers the device.
+// DeviceOnboardingToken is a single-use token binding a user between a
+// credential flow that authenticated the user and the onboarding request that
+// registers the device.
 type DeviceOnboardingToken struct {
 	esmongo.BaseAudited `bson:",inline"`
 
-	UserID           bson.ObjectID `bson:"user_id"`
-	DeviceIdentifier string        `bson:"device_identifier"`
-	TokenHash        string        `bson:"token_hash"`
-	ExpiresAt        time.Time     `bson:"expires_at"`
-	UsedAt           *time.Time    `bson:"used_at,omitempty"`
+	UserID    bson.ObjectID `bson:"user_id"`
+	TokenHash string        `bson:"token_hash"`
+	ExpiresAt time.Time     `bson:"expires_at"`
+	UsedAt    *time.Time    `bson:"used_at,omitempty"`
 }
 
 func (DeviceOnboardingToken) CollectionName() string {

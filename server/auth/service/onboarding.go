@@ -22,13 +22,19 @@ type OnboardingRequired struct {
 	ExpiresIn int
 }
 
-// mintOnboardingToken issues a single-use onboarding token for the user. When
-// non-empty, deviceIdentifier binds the token to that device. Outstanding tokens
-// for the user are invalidated first so at most one is redeemable at a time.
+// OnboardingSession pairs the issued session tokens with the created device,
+// whose server-generated identifier the client persists for later sign-ins.
+type OnboardingSession struct {
+	TokenPair *TokenPair
+	Device    *devices.Device
+}
+
+// mintOnboardingToken issues a single-use onboarding token for the user.
+// Outstanding tokens for the user are invalidated first so at most one is
+// redeemable at a time.
 func (s *AuthService) mintOnboardingToken(
 	ctx context.Context,
 	user *authrepo.User,
-	deviceIdentifier string,
 ) (*OnboardingRequired, error) {
 	now := time.Now().UTC()
 	expiresAt := now.Add(s.cfg.OnboardingTokenTTL)
@@ -45,10 +51,9 @@ func (s *AuthService) mintOnboardingToken(
 		return nil, err
 	}
 	record := &authrepo.DeviceOnboardingToken{
-		UserID:           user.ID(),
-		DeviceIdentifier: deviceIdentifier,
-		TokenHash:        token.Hash(raw),
-		ExpiresAt:        expiresAt,
+		UserID:    user.ID(),
+		TokenHash: token.Hash(raw),
+		ExpiresAt: expiresAt,
 	}
 	record.PurgeAt = s.purgeDeadline(expiresAt)
 	if err := s.onboardingTokens.Insert(ctx, record); err != nil {
@@ -61,15 +66,14 @@ func (s *AuthService) mintOnboardingToken(
 }
 
 // OnboardDevice validates the onboarding token minted by a credential flow,
-// creates the device, and issues the session pair. An identifier-bound token
-// requires any supplied identifier to match it; an unbound token takes the
-// required identifier from the onboarding request.
+// creates the device with a server-generated identifier, and issues the
+// session pair.
 func (s *AuthService) OnboardDevice(
 	ctx context.Context,
 	rawToken string,
 	input devices.CreateInput,
 	userAgent string,
-) (*TokenPair, error) {
+) (*OnboardingSession, error) {
 	record, err := s.onboardingTokens.FindByTokenHash(ctx, token.Hash(rawToken))
 	if err != nil {
 		if errors.Is(err, esmongo.ErrNotFound) {
@@ -81,16 +85,6 @@ func (s *AuthService) OnboardDevice(
 	if record.UsedAt != nil || !record.ExpiresAt.After(now) {
 		return nil, ErrTokenInvalid
 	}
-	if record.DeviceIdentifier != "" {
-		if input.Identifier != "" && input.Identifier != record.DeviceIdentifier {
-			return nil, ErrTokenInvalid
-		}
-		input.Identifier = record.DeviceIdentifier
-	}
-	identifier, err := devices.ValidateIdentifier(input.Identifier)
-	if err != nil {
-		return nil, err
-	}
 
 	user, err := s.users.FindByID(ctx, record.UserID.Hex())
 	if err != nil {
@@ -100,16 +94,8 @@ func (s *AuthService) OnboardDevice(
 		return nil, err
 	}
 
-	input.Identifier = identifier
-	if _, err := s.devices.Create(ctx, user.ID(), input); err != nil {
-		// An active device with this identifier already existing means a
-		// racing onboarding won the insert; issuing the session is still
-		// correct.
-		if !errors.Is(err, esmongo.ErrConflict) {
-			return nil, err
-		}
-	}
-
+	// Consume the token before creating the device so concurrent replays
+	// cannot both mint separate devices.
 	ok, err := s.onboardingTokens.MarkUsed(ctx, record.ID().Hex(), s.purgeDeadline(now))
 	if err != nil {
 		return nil, err
@@ -118,5 +104,13 @@ func (s *AuthService) OnboardDevice(
 		return nil, ErrTokenInvalid
 	}
 
-	return s.newSession(ctx, user, identifier, userAgent)
+	device, err := s.devices.Create(ctx, user.ID(), input)
+	if err != nil {
+		return nil, err
+	}
+	pair, err := s.issueSession(ctx, user, device.ID(), userAgent)
+	if err != nil {
+		return nil, err
+	}
+	return &OnboardingSession{TokenPair: pair, Device: device}, nil
 }

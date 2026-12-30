@@ -8,7 +8,6 @@ import (
 
 type createRequest struct {
 	OnboardingToken string                    `json:"onboarding_token"`
-	Identifier      string                    `json:"identifier"`
 	Name            string                    `json:"name"`
 	Platform        devicedomain.Platform     `json:"platform"`
 	Model           string                    `json:"model"`
@@ -16,6 +15,13 @@ type createRequest struct {
 	AppVersion      string                    `json:"app_version"`
 	Capabilities    []devicedomain.Capability `json:"capabilities"`
 	PublicKey       string                    `json:"public_key"`
+}
+
+type createResponse struct {
+	AccessToken  string         `json:"access_token"`
+	RefreshToken string         `json:"refresh_token"`
+	ExpiresIn    int            `json:"expires_in"`
+	Device       deviceResponse `json:"device"`
 }
 
 type updateRequest struct {

@@ -11,6 +11,7 @@ import (
 	"github.com/cheng-alvin/esplanade/server/auth/token"
 	esmongo "github.com/cheng-alvin/esplanade/server/db/mongo"
 	"github.com/cheng-alvin/esplanade/server/devices"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
 // newSession resolves the caller's device, stores the refresh-token session,
@@ -24,7 +25,7 @@ func (s *AuthService) newSession(
 	deviceIdentifier, userAgent string,
 ) (*AuthResult, error) {
 	if deviceIdentifier == "" {
-		required, mintErr := s.mintOnboardingToken(ctx, user, "")
+		required, mintErr := s.mintOnboardingToken(ctx, user)
 		if mintErr != nil {
 			return nil, mintErr
 		}
@@ -39,6 +40,21 @@ func (s *AuthService) newSession(
 		return nil, err
 	}
 
+	pair, err := s.issueSession(ctx, user, deviceID, userAgent)
+	if err != nil {
+		return nil, err
+	}
+	return &AuthResult{TokenPair: pair}, nil
+}
+
+// issueSession stores a refresh-token session for the user/device and issues
+// the access/refresh pair.
+func (s *AuthService) issueSession(
+	ctx context.Context,
+	user *authrepo.User,
+	deviceID bson.ObjectID,
+	userAgent string,
+) (*TokenPair, error) {
 	raw, err := token.Generate()
 	if err != nil {
 		return nil, err
@@ -60,11 +76,7 @@ func (s *AuthService) newSession(
 		return nil, err
 	}
 
-	pair, err := s.issuePair(user, deviceID.Hex(), raw)
-	if err != nil {
-		return nil, err
-	}
-	return &AuthResult{TokenPair: pair}, nil
+	return s.issuePair(user, deviceID.Hex(), raw)
 }
 
 // issuePair signs an access token for the user/device and pairs it with the
