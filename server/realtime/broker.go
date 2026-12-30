@@ -3,7 +3,7 @@
 // Last-Event-ID recovery, so clients must resynchronize state after reconnecting.
 //
 // Each subscription has a bounded buffer. When a slow subscriber fills it, the
-// broker drops that subscription and closes Done so the stream can reconnect.
+// broker drops that subscription and signals Done so the stream can reconnect.
 // Closing the broker ends every subscription. Events never fan out across users.
 package realtime
 
@@ -13,16 +13,13 @@ import (
 )
 
 const (
-	defaultMaxPayloadBytes       = 16 << 10
-	defaultMaxSubscribersPerUser = 16
-	subscriptionBuffer           = 16
+	defaultMaxPayloadBytes = 16 << 10
+	subscriptionBuffer     = 16
 )
 
-// Config bounds event payloads and per-user subscriptions. Non-positive fields
-// select the defaults.
+// Config bounds event payloads. Non-positive fields select the defaults.
 type Config struct {
-	MaxPayloadBytes       int
-	MaxSubscribersPerUser int
+	MaxPayloadBytes int
 }
 
 // Broker is the central in-memory hub that routes events from publishers to
@@ -31,29 +28,25 @@ type Config struct {
 //
 // IMPORTANT: All state lives only in process memory. Nothing is persisted,
 // replayed, or recovered across restarts!!!
-//
 type Broker struct {
-	maxPayloadBytes       int
-	maxSubscribersPerUser int
+	maxPayloadBytes int
 
-	mu sync.Mutex
-	users map[string]map[*subscriber]struct{}
+	mu     sync.Mutex
+	users  map[string][]*subscriber
 	closed bool
 }
-
-// ----
 
 type subscriber struct {
 	deviceID string
 	events   chan Event
-	done     chan struct{}
+	done     chan bool
 }
 
 // Subscription is one device's bounded event stream. Events remains open;
-// Done is closed when the subscription is dropped or the broker shuts down.
+// Done receives true when the subscription is dropped or the broker shuts down.
 type Subscription struct {
 	Events      <-chan Event
-	Done        <-chan struct{}
+	Done        <-chan bool
 	unsubscribe func()
 }
 
@@ -62,13 +55,9 @@ func New(cfg Config) *Broker {
 	if cfg.MaxPayloadBytes <= 0 {
 		cfg.MaxPayloadBytes = defaultMaxPayloadBytes
 	}
-	if cfg.MaxSubscribersPerUser <= 0 {
-		cfg.MaxSubscribersPerUser = defaultMaxSubscribersPerUser
-	}
 	return &Broker{
-		maxPayloadBytes:       cfg.MaxPayloadBytes,
-		maxSubscribersPerUser: cfg.MaxSubscribersPerUser,
-		users:                 make(map[string]map[*subscriber]struct{}),
+		maxPayloadBytes: cfg.MaxPayloadBytes,
+		users:           make(map[string][]*subscriber),
 	}
 }
 
@@ -89,21 +78,13 @@ func (b *Broker) Subscribe(userID, deviceID string) (*Subscription, error) {
 		return nil, ErrClosed
 	}
 
-	subscribers := b.users[userID]
-	if len(subscribers) >= b.maxSubscribersPerUser {
-		return nil, ErrTooManySubscribers
-	}
-	if subscribers == nil {
-		subscribers = make(map[*subscriber]struct{})
-		b.users[userID] = subscribers
-	}
-
+	// done is buffered so signalling completion never blocks under b.mu.
 	sub := &subscriber{
 		deviceID: deviceID,
 		events:   make(chan Event, subscriptionBuffer),
-		done:     make(chan struct{}),
+		done:     make(chan bool, 1),
 	}
-	subscribers[sub] = struct{}{}
+	b.users[userID] = append(b.users[userID], sub)
 
 	return &Subscription{
 		Events:      sub.events,
@@ -140,8 +121,7 @@ func (b *Broker) Publish(
 		return Event{}, ErrClosed
 	}
 
-	for sub := range b.users[userID] {
-		// `excludeDeviceID` can be used for device sending the event.
+	for _, sub := range b.users[userID] {
 		if excludeDeviceID != "" && sub.deviceID == excludeDeviceID {
 			continue
 		}
@@ -163,8 +143,8 @@ func (b *Broker) Close() {
 	}
 	b.closed = true
 	for _, subscribers := range b.users {
-		for sub := range subscribers {
-			close(sub.done)
+		for _, sub := range subscribers {
+			sub.done <- true
 		}
 	}
 	b.users = nil
@@ -177,16 +157,16 @@ func (b *Broker) unsubscribe(userID string, sub *subscriber) {
 }
 
 func (b *Broker) removeLocked(userID string, sub *subscriber) {
-	subscribers, ok := b.users[userID]
-	if !ok {
+	subscribers := b.users[userID]
+	for i, candidate := range subscribers {
+		if candidate != sub {
+			continue
+		}
+		b.users[userID] = append(subscribers[:i:i], subscribers[i+1:]...)
+		sub.done <- true
+		if len(b.users[userID]) == 0 {
+			delete(b.users, userID)
+		}
 		return
-	}
-	if _, ok := subscribers[sub]; !ok {
-		return
-	}
-	delete(subscribers, sub)
-	close(sub.done)
-	if len(subscribers) == 0 {
-		delete(b.users, userID)
 	}
 }

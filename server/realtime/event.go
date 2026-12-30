@@ -18,7 +18,6 @@ var (
 	ErrInvalidEventType   = errors.New("realtime: invalid event type")
 	ErrInvalidPayload     = errors.New("realtime: invalid event payload")
 	ErrPayloadTooLarge    = errors.New("realtime: event payload too large")
-	ErrTooManySubscribers = errors.New("realtime: too many subscribers")
 )
 
 // Event is the server-minted envelope delivered to subscribers. DeviceID
