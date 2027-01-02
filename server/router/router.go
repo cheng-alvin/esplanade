@@ -12,11 +12,11 @@ import (
 	authh "github.com/cheng-alvin/esplanade/server/handler/auth"
 	batteryh "github.com/cheng-alvin/esplanade/server/handler/battery"
 	pushh "github.com/cheng-alvin/esplanade/server/handler/push"
+	"github.com/cheng-alvin/esplanade/server/publisher"
 	pushcore "github.com/cheng-alvin/esplanade/server/push"
 	realtimecore "github.com/cheng-alvin/esplanade/server/realtime"
 	"github.com/cheng-alvin/esplanade/server/respond"
 	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.uber.org/zap"
 )
 
 const (
@@ -43,13 +43,12 @@ type AuthDeps struct {
 	Verifier *jwt.Verifier
 }
 
-// BatteryDeps are the battery module's event collaborators. A nil Broker
-// skips battery event route registration.
+// BatteryDeps are the battery module's event collaborators. A nil Broker or
+// nil Publisher skips battery event route registration.
 type BatteryDeps struct {
 	Broker            *realtimecore.Broker
-	Notifier          *pushcore.Notifier
+	Publisher         *publisher.Publisher
 	Verifier          *jwt.Verifier
-	Logger            *zap.Logger
 	HeartbeatInterval time.Duration
 }
 
@@ -77,7 +76,7 @@ func New(
 	if auth.Service != nil {
 		registerAuthRoutes(mux, auth)
 	}
-	if battery.Broker != nil {
+	if battery.Broker != nil && battery.Publisher != nil {
 		registerBatteryRoutes(mux, battery)
 	}
 	if push.Notifier != nil {
@@ -161,7 +160,7 @@ func registerBatteryRoutes(mux *http.ServeMux, deps BatteryDeps) {
 		},
 		route{
 			"POST " + batteryEventsPath,
-			batteryh.Publish(deps.Broker, deps.Notifier, deps.Logger),
+			batteryh.Publish(deps.Publisher),
 		},
 	)
 }

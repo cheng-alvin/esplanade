@@ -16,6 +16,7 @@ server/
 ├── handler/push/         Native push registration handlers and error mapping
 ├── realtime/             concurrent, per-user per-topic in-memory event broker
 ├── push/                 Registration store, metadata-only notifier, APNs and FCM senders
+├── publisher/            Coordinates event publication: broker fan-out + async push wake-ups
 ├── auth/
 │   ├── errors.go         auth-wide sentinels (ErrInvalidCredentials, auth-method integrity errors)
 │   ├── jwt/              HS256 access-token Issuer and Verifier
@@ -39,12 +40,12 @@ server/
 
 ```
 handler/auth     →  auth/service  →  auth/repository, devices  →  db/mongo (Manager[T])  →  driver
-handler/battery  →  handler/realtime (toolkit)  →  realtime (in-memory broker)
-                 →  push (asynchronous metadata-only wake-ups)
+handler/battery  →  handler/realtime (toolkit)  →  publisher (publication coordination)
+publisher        →  realtime (in-memory broker fan-out)  +  push (async metadata-only wake-ups)
 handler/push     →  push          →  db/mongo (Manager[T])                  →  driver
 ```
 
-- **Handlers** decode JSON, call one service method or broker operation, and write the
+- **Handlers** decode JSON, call one service method or publisher operation, and write the
   result. Failures go through one `errorMappings` table, so every sentinel maps to a
   stable status and `code`. Anything unmapped becomes a generic 500 with no internal text.
 - **Service** (`AuthService`) owns flow logic. It depends on concrete repositories,
@@ -53,8 +54,8 @@ handler/push     →  push          →  db/mongo (Manager[T])                  
 - **Wiring is explicit.** `main.go` constructs everything; the router receives
   `router.AuthDeps{Service, Verifier}`, `router.BatteryDeps`, and `router.PushDeps`;
   handlers are constructors that close over their dependencies. There are no
-  package-level globals. A nil `BatteryDeps.Broker` skips battery event routes,
-  and a nil `PushDeps.Notifier` skips registration routes.
+  package-level globals. A nil `BatteryDeps.Broker` or `BatteryDeps.Publisher` skips
+  battery event routes, and a nil `PushDeps.Notifier` skips registration routes.
 
 ## Startup (main.go)
 
@@ -64,10 +65,11 @@ handler/push     →  push          →  db/mongo (Manager[T])                  
    sessions, password_reset_tokens, push_registrations). A collection not listed there
    never gets its indexes.
 4. Require `ESPLANADE_JWT_SECRET` (fatal when empty); warn when no Google client ID.
-5. Build repositories, the email sender, the `AuthService`, the realtime broker, and
-   the push notifier. Push providers are independently optional: no providers logs a
-   warning and disables wake-ups in any environment, while incomplete provider settings
-   are fatal. Registrations and SSE remain available without push providers.
+5. Build repositories, the email sender, the `AuthService`, the realtime broker, the
+   push notifier, and the publisher that coordinates publication across them. Push
+   providers are independently optional: no providers logs a warning and disables
+   wake-ups in any environment, while incomplete provider settings are fatal.
+   Registrations and SSE remain available without push providers.
 6. Build the router, middleware chain, and `http.Server`.
 7. Serve; on SIGINT/SIGTERM close the broker to release SSE handlers, shut down within
    `shutdown_timeout`, then disconnect Mongo.

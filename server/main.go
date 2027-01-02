@@ -19,6 +19,7 @@ import (
 	"github.com/cheng-alvin/esplanade/server/email"
 	"github.com/cheng-alvin/esplanade/server/logging"
 	"github.com/cheng-alvin/esplanade/server/middleware"
+	"github.com/cheng-alvin/esplanade/server/publisher"
 	"github.com/cheng-alvin/esplanade/server/push"
 	"github.com/cheng-alvin/esplanade/server/realtime"
 	"github.com/cheng-alvin/esplanade/server/router"
@@ -102,6 +103,7 @@ func main() {
 	if err != nil {
 		logger.Fatal("configuring push notifier", zap.Error(err))
 	}
+	eventPublisher := publisher.New(eventBroker, pushNotifier, logger)
 
 	verifier := jwt.NewVerifier(cfg.JWTSecret)
 	mux := router.New(mongoClient, router.AuthDeps{
@@ -109,9 +111,8 @@ func main() {
 		Verifier: verifier,
 	}, router.BatteryDeps{
 		Broker:            eventBroker,
-		Notifier:          pushNotifier,
+		Publisher:         eventPublisher,
 		Verifier:          verifier,
-		Logger:            logger,
 		HeartbeatInterval: cfg.RealtimeHeartbeatInterval,
 	}, router.PushDeps{
 		Notifier: pushNotifier,

@@ -67,11 +67,12 @@ Mappings are matched in order; the first `errors.Is` match wins.
 ## Routes
 
 `router.New(mongoClient, auth, battery, push)` registers the health probes and, when
-`auth.Service` is non-nil, calls `registerAuthRoutes`. A non-nil battery broker
-similarly enables the battery event routes; REALTIME.md describes how a module
-binds its own event endpoints to the shared broker. A non-nil push notifier enables
-the push registration routes. Routes are listed as
-`route{pattern, handler}` values and mounted in groups sharing one middleware:
+`auth.Service` is non-nil, calls `registerAuthRoutes`. Non-nil battery broker and
+publisher dependencies similarly enable the battery event routes; REALTIME.md
+describes how a module binds its own event endpoints to the shared publisher and
+broker. A non-nil push notifier enables the push registration routes. Routes are
+listed as `route{pattern, handler}` values and mounted in groups sharing one
+middleware:
 
 ```go
 handleAll(mux, authmw.RequireAuth(auth.Verifier),

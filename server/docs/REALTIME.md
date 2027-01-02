@@ -11,9 +11,13 @@ subject it asked for.
 
 ## How modules add events
 
-- `realtime/` is the broker: per-user, per-topic, in-memory.
+- `realtime/` is the broker: per-user, per-topic, in-memory. It is purely a
+  subscription and presence source — SSE fan-out and nothing else.
 - `handler/realtime/` is the shared toolkit: the SSE `Stream` and `Publish`
   handlers, `TopicFunc` topic derivation, and the error table.
+- `publisher/` coordinates publication across the independent delivery
+  mechanisms: it fans each accepted event out through the broker and dispatches
+  asynchronous push wake-ups. Server-side publishers call this entry point.
 - A module owns its endpoint by binding the toolkit at its own path with its own
   topic namespace. `handler/battery/` serves `/api/v1/battery/{id}/events` with
   topics `battery/{id}`. Topics are namespaced per module, so identical subject
@@ -78,12 +82,13 @@ creates a fresh active registration.
 
 ## Push wake-ups
 
-After accepting an event, the publish handler dispatches native wake-ups asynchronously.
-The 202 response never waits for a database lookup or vendor response. Dispatch has a
-10-second bound, and failures are logged rather than added to the response. For each
-active registration, the notifier skips the publishing device and devices with a live
-stream for the event's topic at dispatch time, then sends through the configured
-platform provider.
+After accepting an event, the publisher dispatches native wake-ups asynchronously —
+a separate delivery mechanism from the SSE fan-out, which already happened through
+the broker. The 202 response never waits for a database lookup or vendor response.
+Dispatch has a 10-second bound, and failures are logged rather than added to the
+response. For each active registration, the notifier skips the publishing device and
+devices with a live stream for the event's topic at dispatch time, then sends through
+the configured platform provider.
 
 **Wake-ups contain routing metadata only: `event_id` and `event_type`. They never
 contain the event payload or any of its content.** APNs receives a background

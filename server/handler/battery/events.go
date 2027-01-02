@@ -9,7 +9,6 @@ import (
 
 	realtimeh "github.com/cheng-alvin/esplanade/server/handler/realtime"
 	realtimecore "github.com/cheng-alvin/esplanade/server/realtime"
-	"go.uber.org/zap"
 )
 
 const topicModule = "battery"
@@ -20,10 +19,6 @@ func Stream(broker *realtimecore.Broker, heartbeat time.Duration) http.HandlerFu
 }
 
 // Publish handles POST /api/v1/battery/{id}/events.
-func Publish(
-	broker *realtimecore.Broker,
-	notifier realtimeh.Notifier,
-	logger *zap.Logger,
-) http.HandlerFunc {
-	return realtimeh.Publish(broker, notifier, logger, realtimeh.PathTopic(topicModule))
+func Publish(publisher realtimeh.EventPublisher) http.HandlerFunc {
+	return realtimeh.Publish(publisher, realtimeh.PathTopic(topicModule))
 }
